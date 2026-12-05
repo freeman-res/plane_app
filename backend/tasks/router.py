@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from backend.tasks import service
 from backend.tasks.schemas import (
-    CalendarMonth, SortBy, Task, TaskCreate, TaskMatrix, TaskMoscow, TaskPriority, TaskStatus, TaskUpdate,
+    CalendarMonth, SortBy, Task, TaskBatchCreate, TaskCreate, TaskMatrix, TaskMoscow, TaskPriority, TaskStatus, TaskTimeline, TaskUpdate,
 )
 
 
@@ -32,6 +32,25 @@ def get_overdue_tasks(project_id: int | None = None) -> list[Task]:
     return service.list_tasks(project_id=project_id, sort_by="deadline", overdue=True)
 
 
+@router.get("/tasks/trash", response_model=list[Task])
+def get_trash() -> list[Task]:
+    return service.list_trash()
+
+
+@router.post("/tasks/{task_id}/restore", response_model=Task)
+def restore_task(task_id: int) -> Task:
+    task = service.restore_task(task_id)
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found in trash")
+    return task
+
+
+@router.delete("/tasks/{task_id}/permanent", status_code=204)
+def delete_permanently(task_id: int) -> None:
+    if not service.delete_permanently(task_id):
+        raise HTTPException(status_code=404, detail="Task not found in trash")
+
+
 @router.get("/tasks/matrix", response_model=TaskMatrix)
 def get_task_matrix(project_id: int | None = None) -> TaskMatrix:
     return service.task_matrix(project_id)
@@ -55,10 +74,27 @@ def get_calendar(
     )
 
 
+@router.get("/tasks/timeline", response_model=TaskTimeline)
+def get_timeline(start: date, end: date, project_id: int | None = None,
+                 include_schedule: bool = False) -> TaskTimeline:
+    try:
+        return service.timeline_period(start, end, project_id, include_schedule)
+    except service.InvalidDateRange as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+
+
 @router.post("/tasks", response_model=Task, status_code=201)
 def create_task(task: TaskCreate) -> Task:
     try:
         return service.create_task(task)
+    except service.ProjectNotFound:
+        raise HTTPException(status_code=404, detail="Project not found") from None
+
+
+@router.post("/tasks/batch", response_model=list[Task], status_code=201)
+def create_tasks_batch(batch: TaskBatchCreate) -> list[Task]:
+    try:
+        return service.create_tasks_batch(batch.tasks)
     except service.ProjectNotFound:
         raise HTTPException(status_code=404, detail="Project not found") from None
 
@@ -69,9 +105,9 @@ def update_task(task_id: int, update: TaskUpdate) -> Task:
         task = service.update_task(task_id, update)
     except service.ProjectNotFound:
         raise HTTPException(status_code=404, detail="Project not found") from None
-    except service.InvalidDateRange:
+    except service.InvalidDateRange as exc:
         raise HTTPException(
-            status_code=422, detail="Deadline cannot be earlier than start date"
+            status_code=422, detail=str(exc) or "Deadline cannot be earlier than start date"
         ) from None
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")

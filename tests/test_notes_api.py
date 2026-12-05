@@ -50,6 +50,25 @@ class NotesApiTests(unittest.TestCase):
             item.stop()
         self.temp.cleanup()
 
+    def test_word_formatting_round_trip(self):
+        block = {
+            "alignment": "justify", "line_spacing": 1.5,
+            "space_after": 8, "indent_left": 24, "bullet": True,
+            "spans": [{
+                "text": "Formatted text", "font_family": "cambria",
+                "font_size": 72, "color": "#4269EF",
+                "highlight": "#FFFF00", "strike": True,
+            }],
+        }
+        created = notes.create_note(NoteCreate(title="Formatting", content=[block]))
+        loaded = notes.get_note(created.id).content[0]
+        self.assertEqual(loaded.alignment, "justify")
+        self.assertEqual(loaded.line_spacing, 1.5)
+        self.assertEqual(loaded.indent_left, 24)
+        self.assertTrue(loaded.bullet)
+        self.assertEqual(loaded.spans[0].font_family, "cambria")
+        self.assertEqual(loaded.spans[0].highlight, "#FFFF00")
+
     def test_rich_text_crud_persistence_and_validation(self):
         content = [{
             "type": "heading",
@@ -146,6 +165,9 @@ class NotesApiTests(unittest.TestCase):
         self.assertEqual(notes.unlink_task(note.id, task.id).task_ids, [])
         self.assertEqual(notes.link_task(note.id, task.id).task_ids, [task.id])
         delete_task(task.id)
+        self.assertEqual(notes.get_note(note.id).task_ids, [])
+        from backend.tasks.repository import delete_permanently
+        self.assertTrue(delete_permanently(task.id))
         self.assertEqual(notes.get_note(note.id).task_ids, [])
         self.assertIsNotNone(notes.get_note(note.id))
         with self.assertRaises(HTTPException) as error:

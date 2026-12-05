@@ -8,6 +8,12 @@ import 'package:worknotes/core/api_client.dart';
 import 'package:worknotes/features/notes/note.dart';
 import 'package:worknotes/features/notes/note_text_controller.dart';
 
+http.Response _utf8Response(String body, int statusCode) => http.Response(
+  body,
+  statusCode,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
+
 void main() {
   final noteJson = <String, dynamic>{
     'id': 7,
@@ -43,7 +49,7 @@ void main() {
         if (request.url.path.endsWith('/attachments')) {
           expect(request.headers['content-type'], 'image/png');
           expect(request.bodyBytes, [137, 80, 78, 71]);
-          return http.Response(
+          return _utf8Response(
             jsonEncode({
               'id': 5,
               'note_id': 7,
@@ -61,13 +67,13 @@ void main() {
               (payload['content'] as List).first as Map<String, dynamic>;
           expect(block['type'], 'heading');
           expect((block['spans'] as List).first['font_family'], 'serif');
-          return http.Response(jsonEncode(noteJson), 201);
+          return _utf8Response(jsonEncode(noteJson), 201);
         }
         if (request.url.path.endsWith('/create-task')) {
           final payload = jsonDecode(request.body) as Map<String, dynamic>;
           expect(payload['deadline'], '2026-11-25');
           expect(payload['priority'], 'high');
-          return http.Response(
+          return _utf8Response(
             jsonEncode({
               'id': 3,
               'title': 'Идея',
@@ -78,7 +84,7 @@ void main() {
             201,
           );
         }
-        return http.Response(
+        return _utf8Response(
           jsonEncode(request.url.path == '/notes' ? [noteJson] : noteJson),
           200,
         );

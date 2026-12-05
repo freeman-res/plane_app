@@ -38,12 +38,20 @@ def update_entry(entry_id: int, payload: ScheduleUpdate) -> ScheduleEntry | None
     if current is None:
         return None
     changes = payload.model_dump(exclude_unset=True)
+    if "repeat_every_weeks" in changes and "repeat_unit" not in changes:
+        # Older clients update the legacy weekly setting without a unit.
+        changes["repeat_unit"] = None
+        changes["repeat_interval"] = 1
+    elif "repeat_interval" in changes and "repeat_unit" not in changes and current.repeat_unit is None:
+        changes["repeat_unit"] = "once" if current.repeat_every_weeks == 0 else "week"
     if changes.get("project_id") is not None and not project_exists(changes["project_id"]):
         raise ProjectNotFound
     merged = current.model_dump(exclude={"id", "excluded_dates"}) | changes
     try:
         check_interval(merged["first_date"], merged["ends_on"],
                        merged["start_time"], merged["end_time"])
+        if merged["repeat_unit"] == "once" and merged["repeat_interval"] != 1:
+            raise ValueError("A one-time event has no repeat interval")
     except ValueError:
         raise InvalidInterval from None
     return repository.update_entry(entry_id, changes)
@@ -56,8 +64,52 @@ def delete_entry(entry_id: int) -> bool:
 def is_occurrence(entry: ScheduleEntry, day: date) -> bool:
     if day < entry.first_date or (entry.ends_on is not None and day > entry.ends_on):
         return False
-    elapsed = (day - entry.first_date).days
-    return elapsed == 0 if entry.repeat_every_weeks == 0 else elapsed % (entry.repeat_every_weeks * 7) == 0
+    unit, interval = repeat_rule(entry)
+    if unit == "once":
+        return day == entry.first_date
+    if unit in ("day", "week"):
+        return (day - entry.first_date).days % (interval * (7 if unit == "week" else 1)) == 0
+    months = (day.year - entry.first_date.year) * 12 + day.month - entry.first_date.month
+    step = interval * (12 if unit == "year" else 1)
+    return months % step == 0 and day.day == entry.first_date.day
+
+
+def repeat_rule(entry: ScheduleEntry) -> tuple[str, int]:
+    if entry.repeat_unit is not None:
+        return entry.repeat_unit, entry.repeat_interval
+    return ("once", 1) if entry.repeat_every_weeks == 0 else ("week", entry.repeat_every_weeks)
+
+
+def dates_in_range(entry: ScheduleEntry, start: date, end: date) -> list[date]:
+    if entry.first_date > end or (entry.ends_on is not None and entry.ends_on < start):
+        return []
+    last = min(end, entry.ends_on) if entry.ends_on else end
+    unit, interval = repeat_rule(entry)
+    if unit == "once":
+        return [entry.first_date] if start <= entry.first_date <= last else []
+    if unit in ("day", "week"):
+        step = interval * (7 if unit == "week" else 1)
+        offset = max(0, (start - entry.first_date).days)
+        index = (offset + step - 1) // step
+        first_ordinal = entry.first_date.toordinal() + index * step
+        return [date.fromordinal(day) for day in range(first_ordinal, last.toordinal() + 1, step)]
+    step = interval * (12 if unit == "year" else 1)
+    base = entry.first_date.year * 12 + entry.first_date.month - 1
+    start_month = start.year * 12 + start.month - 1
+    index = max(0, (start_month - base) // step)
+    result: list[date] = []
+    while base + index * step <= last.year * 12 + last.month - 1:
+        month_index = base + index * step
+        year, month = divmod(month_index, 12)
+        try:
+            day = date(year, month + 1, entry.first_date.day)
+        except ValueError:  # The 31st and February 29 are skipped if absent.
+            pass
+        else:
+            if start <= day <= last:
+                result.append(day)
+        index += 1
+    return result
 
 
 def exclude_occurrence(entry_id: int, day: date, excluded: bool) -> ScheduleEntry | None:
@@ -72,20 +124,7 @@ def exclude_occurrence(entry_id: int, day: date, excluded: bool) -> ScheduleEntr
 def occurrences(start: date, end: date, project_id: int | None = None) -> list[ScheduleOccurrence]:
     result: list[ScheduleOccurrence] = []
     for entry in repository.list_entries(project_id):
-        if entry.first_date > end or (entry.ends_on is not None and entry.ends_on < start):
-            continue
-        if entry.repeat_every_weeks == 0:
-            days = [entry.first_date] if start <= entry.first_date <= end else []
-        else:
-            step = entry.repeat_every_weeks * 7
-            offset = max(0, (start - entry.first_date).days)
-            next_index = (offset + step - 1) // step
-            next_ordinal = entry.first_date.toordinal() + next_index * step
-            last_ordinal = min(end.toordinal(), entry.ends_on.toordinal()) if entry.ends_on else end.toordinal()
-            days = []
-            while next_ordinal <= last_ordinal:
-                days.append(date.fromordinal(next_ordinal))
-                next_ordinal += step
+        days = dates_in_range(entry, start, end)
         skipped = set(entry.excluded_dates)
         result.extend(ScheduleOccurrence(
             schedule_id=entry.id, title=entry.title, description=entry.description,

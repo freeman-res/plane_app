@@ -1,11 +1,11 @@
-from datetime import date
+from datetime import date, timedelta
 
 from backend.projects.repository import project_exists
 from backend.schedule.service import occurrences
 from backend.tasks import repository
 from backend.tasks.schemas import (
     CalendarDay, CalendarMonth, SortBy, Task, TaskCreate, TaskMatrix, TaskMoscow, TaskPriority,
-    TaskStatus, TaskUpdate,
+    TaskStatus, TaskTimeline, TaskUpdate, check_task_time,
 )
 
 
@@ -77,10 +77,36 @@ def calendar_month(
     )
 
 
+def timeline_period(start: date, end: date, project_id: int | None = None,
+                    include_schedule: bool = False) -> TaskTimeline:
+    if end < start or (end - start).days > 30:
+        raise InvalidDateRange("Timeline range must contain 1 to 31 days")
+    days: dict[date, list[Task]] = {}
+    for task in repository.timeline_tasks(start, end, project_id):
+        days.setdefault(task.deadline, []).append(task)
+    scheduled: dict[date, list] = {}
+    if include_schedule:
+        for item in occurrences(start, end, project_id):
+            scheduled.setdefault(item.date, []).append(item)
+    return TaskTimeline(
+        start=start, end=end,
+        days=[CalendarDay(date=day, tasks=days.get(day, []), schedule=scheduled.get(day, []))
+              for day in (start + timedelta(days=offset)
+                          for offset in range((end - start).days + 1))],
+    )
+
+
 def create_task(task: TaskCreate) -> Task:
     if task.project_id is not None and not project_exists(task.project_id):
         raise ProjectNotFound
     return repository.create_task(task)
+
+
+def create_tasks_batch(items: list[TaskCreate]) -> list[Task]:
+    project_ids = {item.project_id for item in items if item.project_id is not None}
+    if any(not project_exists(project_id) for project_id in project_ids):
+        raise ProjectNotFound
+    return repository.create_tasks_batch(items)
 
 
 def update_task(task_id: int, update: TaskUpdate) -> Task | None:
@@ -94,8 +120,28 @@ def update_task(task_id: int, update: TaskUpdate) -> Task | None:
     deadline = changes.get("deadline", current.deadline)
     if deadline is not None and deadline < start_date:
         raise InvalidDateRange
+    try:
+        check_task_time(deadline,
+                        changes.get("start_time", current.start_time),
+                        changes.get("end_time", current.end_time))
+    except ValueError as exc:
+        raise InvalidDateRange(str(exc)) from exc
     return repository.update_task(task_id, changes)
 
 
 def delete_task(task_id: int) -> bool:
     return repository.delete_task(task_id)
+
+
+def list_trash() -> list[Task]:
+    return repository.list_trash()
+
+
+def restore_task(task_id: int) -> Task | None:
+    if not repository.restore_task(task_id):
+        return None
+    return repository.get_task(task_id)
+
+
+def delete_permanently(task_id: int) -> bool:
+    return repository.delete_permanently(task_id)

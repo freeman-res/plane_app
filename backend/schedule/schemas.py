@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 RepeatWeeks = Literal[0, 1, 2]
+RepeatUnit = Literal["once", "day", "week", "month", "year"]
 
 
 def check_interval(first_date: date, ends_on: date | None,
@@ -26,6 +27,8 @@ class ScheduleCreate(BaseModel):
     start_time: time
     end_time: time
     repeat_every_weeks: RepeatWeeks = 1
+    repeat_unit: RepeatUnit | None = None
+    repeat_interval: int = Field(default=1, ge=1, le=365)
 
     @field_validator("title")
     @classmethod
@@ -38,6 +41,10 @@ class ScheduleCreate(BaseModel):
     @model_validator(mode="after")
     def validate_interval(self) -> "ScheduleCreate":
         check_interval(self.first_date, self.ends_on, self.start_time, self.end_time)
+        if self.repeat_unit is None and self.repeat_interval != 1:
+            raise ValueError("Provide repeat_unit with a custom repeat_interval")
+        if self.repeat_unit == "once" and self.repeat_interval != 1:
+            raise ValueError("A one-time event has no repeat interval")
         return self
 
 
@@ -50,6 +57,8 @@ class ScheduleUpdate(BaseModel):
     start_time: time | None = None
     end_time: time | None = None
     repeat_every_weeks: RepeatWeeks | None = None
+    repeat_unit: RepeatUnit | None = None
+    repeat_interval: int | None = Field(default=None, ge=1, le=365)
 
     @field_validator("title")
     @classmethod
@@ -61,7 +70,7 @@ class ScheduleUpdate(BaseModel):
         changes = self.model_dump(exclude_unset=True)
         if not changes or any(
             value is None for field, value in changes.items()
-            if field not in {"project_id", "ends_on"}
+            if field not in {"project_id", "ends_on", "repeat_unit"}
         ):
             raise ValueError("Provide at least one non-null schedule field")
         return self

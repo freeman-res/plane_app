@@ -1,6 +1,6 @@
 import sqlite3
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime, time, timezone
 from calendar import monthrange
 
 from backend.database import DB_PATH
@@ -8,7 +8,7 @@ from backend.tasks.schemas import SortBy, Task, TaskCreate, TaskPriority, TaskSt
 
 
 _TASK_COLUMNS = (
-    "id, title, description, status, project_id, start_date, deadline, priority, urgent, moscow"
+    "id, title, description, status, project_id, start_date, deadline, priority, urgent, moscow, deleted_at, start_time, end_time"
 )
 
 
@@ -64,7 +64,7 @@ def list_tasks(
 ) -> list[Task]:
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
-        conditions: list[str] = []
+        conditions: list[str] = ["deleted_at IS NULL"]
         params: list[int | str] = []
         if project_id is not None:
             conditions.append("project_id = ?")
@@ -99,7 +99,7 @@ def get_task(task_id: int) -> Task | None:
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.row_factory = sqlite3.Row
         row = conn.execute(
-            f"SELECT {_TASK_COLUMNS} FROM tasks WHERE id = ?", (task_id,)
+            f"SELECT {_TASK_COLUMNS} FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)
         ).fetchone()
         return _with_tags(conn, [row])[0] if row is not None else None
 
@@ -107,7 +107,7 @@ def get_task(task_id: int) -> Task | None:
 def calendar_tasks(year: int, month: int, project_id: int | None = None) -> list[Task]:
     first = f"{year:04d}-{month:02d}-01"
     last = f"{year:04d}-{month:02d}-{monthrange(year, month)[1]:02d}"
-    query = f"SELECT {_TASK_COLUMNS} FROM tasks WHERE deadline BETWEEN ? AND ?"
+    query = f"SELECT {_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND deadline BETWEEN ? AND ?"
     params: tuple[str, str] | tuple[str, str, int] = (first, last)
     if project_id is not None:
         query += " AND project_id = ?"
@@ -118,13 +118,25 @@ def calendar_tasks(year: int, month: int, project_id: int | None = None) -> list
         return _with_tags(conn, rows)
 
 
+def timeline_tasks(start: date, end: date, project_id: int | None = None) -> list[Task]:
+    query = f"SELECT {_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NULL AND deadline BETWEEN ? AND ?"
+    params: list[str | int] = [start.isoformat(), end.isoformat()]
+    if project_id is not None:
+        query += " AND project_id = ?"
+        params.append(project_id)
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(f"{query} ORDER BY deadline, start_time, id", params).fetchall()
+        return _with_tags(conn, rows)
+
+
 def create_task(task: TaskCreate) -> Task:
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         cursor = conn.execute(
             "INSERT INTO tasks "
-            "(title, description, status, project_id, start_date, deadline, priority, urgent, moscow) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "(title, description, status, project_id, start_date, deadline, priority, urgent, moscow, start_time, end_time) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 task.title,
                 task.description,
@@ -135,12 +147,39 @@ def create_task(task: TaskCreate) -> Task:
                 task.priority,
                 task.urgent,
                 task.moscow,
+                task.start_time.isoformat(timespec="minutes") if task.start_time else None,
+                task.end_time.isoformat(timespec="minutes") if task.end_time else None,
             ),
         )
         task_id = cursor.lastrowid
         _save_tags(conn, task_id, task.tags)
         conn.commit()
     return Task(id=task_id, **task.model_dump())
+
+
+def create_tasks_batch(items: list[TaskCreate]) -> list[Task]:
+    """Insert an entire template together, or leave the database unchanged."""
+    created: list[Task] = []
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        with conn:
+            for task in items:
+                cursor = conn.execute(
+                    "INSERT INTO tasks "
+                    "(title, description, status, project_id, start_date, deadline, priority, urgent, moscow, start_time, end_time) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        task.title, task.description, task.status, task.project_id,
+                        task.start_date.isoformat(),
+                        task.deadline.isoformat() if task.deadline else None,
+                        task.priority, task.urgent, task.moscow,
+                        task.start_time.isoformat(timespec="minutes") if task.start_time else None,
+                        task.end_time.isoformat(timespec="minutes") if task.end_time else None,
+                    ),
+                )
+                _save_tags(conn, cursor.lastrowid, task.tags)
+                created.append(Task(id=cursor.lastrowid, **task.model_dump()))
+    return created
 
 
 def update_task(
@@ -151,7 +190,7 @@ def update_task(
         field
         for field in (
             "title", "description", "status", "project_id", "start_date",
-            "deadline", "priority", "urgent", "moscow"
+            "deadline", "priority", "urgent", "moscow", "start_time", "end_time"
         )
         if field in changes
     ]
@@ -159,11 +198,12 @@ def update_task(
     values = []
     for field in fields:
         value = changes[field]
-        values.append(value.isoformat() if isinstance(value, date) else value)
+        values.append(value.isoformat(timespec="minutes") if isinstance(value, time)
+                      else value.isoformat() if isinstance(value, date) else value)
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.row_factory = sqlite3.Row
-        if conn.execute("SELECT 1 FROM tasks WHERE id = ?", (task_id,)).fetchone() is None:
+        if conn.execute("SELECT 1 FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone() is None:
             return None
         if fields:
             conn.execute(
@@ -182,9 +222,41 @@ def update_task(
 
 def delete_task(task_id: int) -> bool:
     with closing(sqlite3.connect(DB_PATH)) as conn:
-        conn.execute("PRAGMA foreign_keys = ON")
-        cursor = conn.execute("DELETE FROM tasks WHERE id = ?", (task_id,))
+        cursor = conn.execute(
+            "UPDATE tasks SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+            (datetime.now(timezone.utc).isoformat(), task_id),
+        )
         if cursor.rowcount == 0:
             return False
         conn.commit()
     return True
+
+
+def list_trash() -> list[Task]:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = conn.execute(
+            f"SELECT {_TASK_COLUMNS} FROM tasks WHERE deleted_at IS NOT NULL "
+            "ORDER BY deleted_at DESC, id DESC"
+        ).fetchall()
+        return _with_tags(conn, rows)
+
+
+def restore_task(task_id: int) -> bool:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        cursor = conn.execute(
+            "UPDATE tasks SET deleted_at = NULL WHERE id = ? AND deleted_at IS NOT NULL",
+            (task_id,),
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def delete_permanently(task_id: int) -> bool:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        cursor = conn.execute(
+            "DELETE FROM tasks WHERE id = ? AND deleted_at IS NOT NULL", (task_id,)
+        )
+        conn.commit()
+        return cursor.rowcount > 0

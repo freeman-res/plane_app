@@ -30,7 +30,10 @@ def init_db() -> None:
                 deadline TEXT,
                 priority TEXT NOT NULL DEFAULT 'medium',
                 urgent INTEGER CHECK (urgent IS NULL OR urgent IN (0, 1)),
-                moscow TEXT CHECK (moscow IS NULL OR moscow IN ('must', 'should', 'could', 'wont'))
+                moscow TEXT CHECK (moscow IS NULL OR moscow IN ('must', 'should', 'could', 'wont')),
+                deleted_at TEXT,
+                start_time TEXT,
+                end_time TEXT
             )
             """
         )
@@ -58,6 +61,12 @@ def init_db() -> None:
                 "ALTER TABLE tasks ADD COLUMN moscow TEXT "
                 "CHECK (moscow IS NULL OR moscow IN ('must', 'should', 'could', 'wont'))"
             )
+        if "deleted_at" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN deleted_at TEXT")
+        if "start_time" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN start_time TEXT")
+        if "end_time" not in columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN end_time TEXT")
         today = date.today().isoformat()
         conn.execute(
             "UPDATE tasks SET start_date = CASE "
@@ -93,6 +102,19 @@ def init_db() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_task_tags_key "
             "ON task_tags(name_key, task_id)"
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS task_checklist (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                text TEXT NOT NULL,
+                is_done INTEGER NOT NULL DEFAULT 0 CHECK (is_done IN (0, 1)),
+                position INTEGER NOT NULL
+            )"""
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_task_checklist_order "
+            "ON task_checklist(task_id, position, id)"
         )
         conn.execute(
             """CREATE TABLE IF NOT EXISTS notes (
@@ -133,9 +155,16 @@ def init_db() -> None:
                 ends_on TEXT,
                 start_time TEXT NOT NULL,
                 end_time TEXT NOT NULL,
-                repeat_every_weeks INTEGER NOT NULL CHECK (repeat_every_weeks IN (0, 1, 2))
+                repeat_every_weeks INTEGER NOT NULL CHECK (repeat_every_weeks IN (0, 1, 2)),
+                repeat_unit TEXT,
+                repeat_interval INTEGER NOT NULL DEFAULT 1
             )"""
         )
+        schedule_columns = {row[1] for row in conn.execute("PRAGMA table_info(schedule_entries)")}
+        if "repeat_unit" not in schedule_columns:
+            conn.execute("ALTER TABLE schedule_entries ADD COLUMN repeat_unit TEXT")
+        if "repeat_interval" not in schedule_columns:
+            conn.execute("ALTER TABLE schedule_entries ADD COLUMN repeat_interval INTEGER NOT NULL DEFAULT 1")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS schedule_exceptions (
                 entry_id INTEGER NOT NULL REFERENCES schedule_entries(id) ON DELETE CASCADE,
@@ -145,5 +174,12 @@ def init_db() -> None:
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_schedule_project ON schedule_entries(project_id)"
+        )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS calendar_imports (
+                source_uid TEXT PRIMARY KEY,
+                kind TEXT NOT NULL CHECK (kind IN ('tasks', 'schedule')),
+                target_id INTEGER NOT NULL
+            )"""
         )
         conn.commit()

@@ -13,6 +13,8 @@ class TaskDraft {
     required this.urgent,
     required this.moscow,
     required this.startDate,
+    this.startTime,
+    this.endTime,
     required this.tags,
     this.deadline,
   });
@@ -25,6 +27,8 @@ class TaskDraft {
   final bool? urgent;
   final String? moscow;
   final String startDate;
+  final String? startTime;
+  final String? endTime;
   final List<String> tags;
   final String? deadline;
 }
@@ -59,7 +63,10 @@ class _TaskDialogState extends State<TaskDialog> {
   late String _moscow;
   late DateTime _startDate;
   DateTime? _deadline;
+  TimeOfDay? _startTime;
+  TimeOfDay? _endTime;
   bool _invalidDates = false;
+  String? _timeError;
 
   @override
   void initState() {
@@ -82,6 +89,8 @@ class _TaskDialogState extends State<TaskDialog> {
         DateTime.tryParse(widget.task?.startDate ?? '') ??
         DateUtils.dateOnly(DateTime.now());
     _deadline = DateTime.tryParse(widget.task?.deadline ?? '');
+    _startTime = _parseTime(widget.task?.startTime);
+    _endTime = _parseTime(widget.task?.endTime);
   }
 
   @override
@@ -98,6 +107,15 @@ class _TaskDialogState extends State<TaskDialog> {
       setState(() => _invalidDates = true);
       return;
     }
+    if (_startTime != null &&
+        _endTime != null &&
+        (_startTime!.hour * 60 + _startTime!.minute >=
+            _endTime!.hour * 60 + _endTime!.minute)) {
+      setState(
+        () => _timeError = 'Конец должен быть позже начала в тот же день',
+      );
+      return;
+    }
     Navigator.of(context).pop(
       TaskDraft(
         _titleController.text.trim(),
@@ -112,6 +130,8 @@ class _TaskDialogState extends State<TaskDialog> {
         },
         moscow: _moscow == 'unassigned' ? null : _moscow,
         startDate: _isoDate(_startDate),
+        startTime: _startTime == null ? null : _isoTime(_startTime!),
+        endTime: _endTime == null ? null : _isoTime(_endTime!),
         tags: _parseTags(),
         deadline: _deadline == null ? null : _isoDate(_deadline!),
       ),
@@ -144,6 +164,37 @@ class _TaskDialogState extends State<TaskDialog> {
       '${date.day.toString().padLeft(2, '0')}.'
       '${date.month.toString().padLeft(2, '0')}.'
       '${date.year}';
+
+  TimeOfDay? _parseTime(String? text) {
+    if (text == null || text.length < 5) return null;
+    final hour = int.tryParse(text.substring(0, 2));
+    final minute = int.tryParse(text.substring(3, 5));
+    return hour == null || minute == null
+        ? null
+        : TimeOfDay(hour: hour, minute: minute);
+  }
+
+  String _isoTime(TimeOfDay value) =>
+      '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _chooseTime({required bool start}) async {
+    final selected = await showTimePicker(
+      context: context,
+      initialTime:
+          (start ? _startTime : _endTime) ??
+          const TimeOfDay(hour: 10, minute: 0),
+    );
+    if (selected != null && mounted) {
+      setState(() {
+        if (start) {
+          _startTime = selected;
+        } else {
+          _endTime = selected;
+        }
+        _timeError = null;
+      });
+    }
+  }
 
   Future<void> _chooseStartDate() async {
     final selected = await showDatePicker(
@@ -275,7 +326,7 @@ class _TaskDialogState extends State<TaskDialog> {
               DropdownButtonFormField<String>(
                 initialValue: _moscow,
                 decoration: const InputDecoration(
-                  labelText: 'MoSCoW для проекта',
+                  labelText: 'Категория MoSCoW',
                 ),
                 items: const [
                   DropdownMenuItem(
@@ -284,19 +335,19 @@ class _TaskDialogState extends State<TaskDialog> {
                   ),
                   DropdownMenuItem(
                     value: 'must',
-                    child: Text('Must · обязательно'),
+                    child: Text('Must have — обязательно'),
                   ),
                   DropdownMenuItem(
                     value: 'should',
-                    child: Text('Should · важно'),
+                    child: Text('Should have — желательно'),
                   ),
                   DropdownMenuItem(
                     value: 'could',
-                    child: Text('Could · желательно'),
+                    child: Text('Could have — при возможности'),
                   ),
                   DropdownMenuItem(
                     value: 'wont',
-                    child: Text('Won’t · отложено'),
+                    child: Text('Won’t have this time — не в этом этапе'),
                   ),
                 ],
                 onChanged: (value) {
@@ -358,7 +409,11 @@ class _TaskDialogState extends State<TaskDialog> {
                   if (_deadline != null)
                     IconButton(
                       tooltip: 'Убрать дедлайн',
-                      onPressed: () => setState(() => _deadline = null),
+                      onPressed: () => setState(() {
+                        _deadline = null;
+                        _startTime = null;
+                        _endTime = null;
+                      }),
                       icon: const Icon(Icons.close_rounded),
                     ),
                 ],
@@ -371,6 +426,46 @@ class _TaskDialogState extends State<TaskDialog> {
                     style: TextStyle(color: Colors.red),
                   ),
                 ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Указать время в день дедлайна'),
+                subtitle: const Text(
+                  'Без времени задача показывается весь день',
+                ),
+                value: _startTime != null && _endTime != null,
+                onChanged: (enabled) => setState(() {
+                  if (enabled) {
+                    _deadline ??= _startDate;
+                    _startTime = const TimeOfDay(hour: 10, minute: 0);
+                    _endTime = const TimeOfDay(hour: 11, minute: 0);
+                  } else {
+                    _startTime = null;
+                    _endTime = null;
+                  }
+                  _timeError = null;
+                }),
+              ),
+              if (_startTime != null && _endTime != null)
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _chooseTime(start: true),
+                        child: Text('С ${_isoTime(_startTime!)}'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => _chooseTime(start: false),
+                        child: Text('До ${_isoTime(_endTime!)}'),
+                      ),
+                    ),
+                  ],
+                ),
+              if (_timeError != null)
+                Text(_timeError!, style: const TextStyle(color: Colors.red)),
             ],
           ),
         ),

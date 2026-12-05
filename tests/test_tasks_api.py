@@ -55,6 +55,45 @@ class TasksApiTests(unittest.TestCase):
         self.assertIsNone(routes.delete_task(created.id))
         self.assertEqual(routes.get_tasks(), [])
 
+    def test_trash_hides_tasks_and_restore_keeps_tags_and_status(self):
+        task = routes.create_task(TaskCreate(
+            title="Finished", status="done", tags=["Экзамен"],
+            deadline=date.today(),
+        ))
+        routes.delete_task(task.id)
+        self.assertEqual(routes.get_tasks(), [])
+        self.assertEqual(routes.get_calendar(year=date.today().year,
+                                             month=date.today().month).days, [])
+        trashed = routes.get_trash()
+        self.assertEqual(len(trashed), 1)
+        self.assertIsNotNone(trashed[0].deleted_at)
+        self.assertEqual(trashed[0].tags, ["Экзамен"])
+        with self.assertRaises(HTTPException):
+            routes.update_task(task.id, TaskUpdate(title="Hidden"))
+        restored = routes.restore_task(task.id)
+        self.assertEqual(restored.status, "done")
+        self.assertEqual(restored.tags, ["Экзамен"])
+        self.assertIsNone(restored.deleted_at)
+        self.assertEqual(routes.get_trash(), [])
+        routes.delete_task(task.id)
+        routes.delete_permanently(task.id)
+        self.assertEqual(routes.get_trash(), [])
+        with self.assertRaises(HTTPException):
+            routes.restore_task(task.id)
+
+    def test_trash_column_migrates_existing_tasks(self):
+        with closing(sqlite3.connect(database.DB_PATH)) as conn:
+            conn.execute("ALTER TABLE tasks RENAME TO tasks_current")
+            conn.execute("CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
+                         "description TEXT NOT NULL, status TEXT NOT NULL)")
+            conn.execute("INSERT INTO tasks VALUES (1, 'Old', '', 'done')")
+            conn.execute("DROP TABLE tasks_current")
+            conn.commit()
+        database.init_db()
+        self.assertEqual(routes.get_tasks()[0].title, "Old")
+        routes.delete_task(1)
+        self.assertEqual(routes.get_trash()[0].title, "Old")
+
     def test_validation_and_missing_tasks(self):
         with self.assertRaises(ValidationError):
             TaskCreate(title="")
@@ -230,8 +269,11 @@ class TasksApiTests(unittest.TestCase):
         routes.delete_task(task.id)
         with closing(sqlite3.connect(database.DB_PATH)) as conn:
             self.assertEqual(
-                conn.execute("SELECT COUNT(*) FROM task_tags").fetchone()[0], 0
+                conn.execute("SELECT COUNT(*) FROM task_tags").fetchone()[0], 1
             )
+        routes.delete_permanently(task.id)
+        with closing(sqlite3.connect(database.DB_PATH)) as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM task_tags").fetchone()[0], 0)
 
     def test_tags_combine_with_project_status_priority_and_sorting(self):
         project = project_routes.create_project(ProjectCreate(name="One"))
@@ -323,10 +365,22 @@ class TasksApiTests(unittest.TestCase):
                 ("get", "/health"),
                 ("get", "/tasks"),
                 ("get", "/tasks/calendar"),
+                ("get", "/calendar/export"),
+                ("post", "/calendar/import/preview"),
+                ("post", "/calendar/import"),
+                ("get", "/tasks/timeline"),
                 ("get", "/tasks/overdue"),
+                ("get", "/tasks/trash"),
+                ("get", "/tasks/{task_id}/checklist"),
+                ("post", "/tasks/{task_id}/checklist"),
+                ("patch", "/tasks/{task_id}/checklist/{item_id}"),
+                ("delete", "/tasks/{task_id}/checklist/{item_id}"),
+                ("post", "/tasks/{task_id}/restore"),
+                ("delete", "/tasks/{task_id}/permanent"),
                 ("get", "/tasks/matrix"),
                 ("get", "/tasks/moscow"),
                 ("post", "/tasks"),
+                ("post", "/tasks/batch"),
                 ("patch", "/tasks/{task_id}"),
                 ("delete", "/tasks/{task_id}"),
                 ("get", "/projects"),

@@ -2,6 +2,10 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/adaptive_shell.dart';
+import '../../ui/app_components.dart';
+import '../../ui/app_theme.dart';
+
 import '../../core/api_client.dart';
 import '../projects/project.dart';
 import '../projects/project_dialog.dart';
@@ -10,11 +14,20 @@ import '../schedule/schedule_dialog.dart';
 import '../schedule/schedule_entry.dart';
 import '../schedule/schedule_page.dart';
 import 'calendar_month.dart';
+import 'deadline_countdown.dart';
+import 'deadline_reminders.dart';
 import 'task_calendar.dart';
 import 'task.dart';
+import 'task_create_shortcuts.dart';
 import 'task_dialog.dart';
+import 'task_checklist_dialog.dart';
+import 'weekly_stats_page.dart';
+import 'monthly_analytics_page.dart';
 import 'task_matrix_board.dart';
 import 'task_moscow_board.dart';
+import 'task_timeline.dart';
+import 'task_templates.dart';
+import 'timeline_period.dart';
 
 const _ink = Color(0xFF1A2B47);
 const _muted = Color(0xFF7B8BA2);
@@ -23,7 +36,7 @@ const _line = Color(0xFFE4EAF2);
 const _navy = Color(0xFF172B49);
 const _navMuted = Color(0xFF9CADC6);
 
-enum _TaskView { board, list, matrix, moscow, calendar }
+enum _TaskView { board, list, monthly, matrix, moscow, calendar, timeline }
 
 class TasksPage extends StatefulWidget {
   const TasksPage({super.key});
@@ -34,13 +47,18 @@ class TasksPage extends StatefulWidget {
 
 class _TasksPageState extends State<TasksPage> {
   final _api = ApiClient();
+  final _shellKey = GlobalKey<ScaffoldState>();
   final _search = TextEditingController();
   List<Task> _tasks = [];
+  List<Task> _trashTasks = [];
   List<Task>? _filteredTasks;
   List<Project> _projects = [];
   int? _selectedProjectId;
   bool _notesMode = false;
   bool _scheduleMode = false;
+  bool _analyticsExpanded = false;
+  bool _trashMode = false;
+  bool _statsMode = true;
   bool _showSchedule = false;
   int? _notesTaskId;
   _TaskView _view = _TaskView.board;
@@ -50,14 +68,22 @@ class _TasksPageState extends State<TasksPage> {
   String? _priorityFilter;
   String? _tagFilter;
   bool _overdueOnly = false;
+  bool _filtersExpanded = false;
   int _taskRequest = 0;
   Timer? _midnightRefresh;
   DateTime _displayMonth = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _miniMonth = DateTime(DateTime.now().year, DateTime.now().month);
   int? _selectedDay = DateTime.now().day;
   CalendarMonth? _calendar;
   bool _calendarLoading = false;
   String? _calendarError;
   int _calendarRequest = 0;
+  DateTime _timelineDate = DateUtils.dateOnly(DateTime.now());
+  bool _timelineWeek = true;
+  TimelinePeriod? _timeline;
+  bool _timelineLoading = false;
+  String? _timelineError;
+  int _timelineRequest = 0;
   bool _loading = true;
   bool _saving = false;
   String? _error;
@@ -118,6 +144,7 @@ class _TasksPageState extends State<TasksPage> {
     try {
       final projects = await _api.getProjects();
       final tasks = await _api.getTasks(sortBy: sortBy, descending: descending);
+      final trashTasks = await _api.getTrashTasks();
       List<Task>? filtered;
       if (status != null || priority != null || tag != null || overdue) {
         final selectedProject = projectId != null && projectId > 0
@@ -144,8 +171,14 @@ class _TasksPageState extends State<TasksPage> {
         setState(() {
           _projects = projects;
           _tasks = tasks;
+          _trashTasks = trashTasks;
           _filteredTasks = filtered;
         });
+        try {
+          await DeadlineReminders.sync(tasks);
+        } catch (_) {
+          // A denied notification permission does not prevent task loading.
+        }
       }
     } catch (error) {
       if (mounted && request == _taskRequest) {
@@ -193,6 +226,120 @@ class _TasksPageState extends State<TasksPage> {
     }
   }
 
+  DateTime get _timelineStart => _timelineWeek
+      ? DateTime(
+          _timelineDate.year,
+          _timelineDate.month,
+          _timelineDate.day - _timelineDate.weekday + 1,
+        )
+      : _timelineDate;
+
+  DateTime get _timelineEnd => _timelineWeek
+      ? DateTime(
+          _timelineStart.year,
+          _timelineStart.month,
+          _timelineStart.day + 6,
+        )
+      : _timelineStart;
+
+  String _isoDay(DateTime day) =>
+      '${day.year.toString().padLeft(4, '0')}-'
+      '${day.month.toString().padLeft(2, '0')}-'
+      '${day.day.toString().padLeft(2, '0')}';
+
+  Future<void> _loadTimeline() async {
+    final request = ++_timelineRequest;
+    final start = _timelineStart;
+    final end = _timelineEnd;
+    final projectId = _selectedProjectId;
+    final schedule = _showSchedule;
+    setState(() {
+      _timelineLoading = true;
+      _timelineError = null;
+      _timeline = null;
+    });
+    try {
+      final result = await _api.getTimeline(
+        start: _isoDay(start),
+        end: _isoDay(end),
+        projectId: projectId != null && projectId > 0 ? projectId : null,
+        includeSchedule: schedule,
+      );
+      if (mounted &&
+          request == _timelineRequest &&
+          _timelineStart == start &&
+          _timelineEnd == end &&
+          _selectedProjectId == projectId &&
+          _showSchedule == schedule) {
+        setState(() => _timeline = result);
+      }
+    } catch (error) {
+      if (mounted && request == _timelineRequest) {
+        setState(() => _timelineError = error.toString());
+      }
+    } finally {
+      if (mounted && request == _timelineRequest) {
+        setState(() => _timelineLoading = false);
+      }
+    }
+  }
+
+  void _navigateTimeline(int direction) {
+    final step = _timelineWeek ? 7 : 1;
+    setState(
+      () => _timelineDate = DateTime(
+        _timelineDate.year,
+        _timelineDate.month,
+        _timelineDate.day + direction * step,
+      ),
+    );
+    _loadTimeline();
+  }
+
+  void _switchTimelineMode(bool week) {
+    setState(() => _timelineWeek = week);
+    _loadTimeline();
+  }
+
+  List<CalendarDay> get _timelineDays {
+    final query = _search.text.trim().toLowerCase();
+    return [
+      for (final day in _timeline?.days ?? const <CalendarDay>[])
+        CalendarDay(
+          date: day.date,
+          tasks: day.tasks
+              .where(
+                (task) =>
+                    (_selectedProjectId != -1 || task.projectId == null) &&
+                    (_statusFilter == null || task.status == _statusFilter) &&
+                    (_priorityFilter == null ||
+                        task.priority == _priorityFilter) &&
+                    (_tagFilter == null ||
+                        task.tags.any(
+                          (tag) =>
+                              tag.toLowerCase() == _tagFilter!.toLowerCase(),
+                        )) &&
+                    (!_overdueOnly || task.isOverdue) &&
+                    (query.isEmpty ||
+                        task.title.toLowerCase().contains(query) ||
+                        task.description.toLowerCase().contains(query) ||
+                        task.tags.any(
+                          (tag) => tag.toLowerCase().contains(query),
+                        )),
+              )
+              .toList(),
+          schedule: _showSchedule
+              ? day.schedule
+                    .where(
+                      (event) =>
+                          _selectedProjectId != -1 || event.projectId == null,
+                    )
+                    .toList()
+              : const [],
+        ),
+    ];
+  }
+
   void _changeMonth(DateTime month) {
     final today = DateTime.now();
     setState(() {
@@ -229,8 +376,18 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   void _changeView(_TaskView view) {
-    setState(() => _view = view);
+    setState(() {
+      _view = view;
+      if (view == _TaskView.timeline && _selectedDay != null) {
+        _timelineDate = DateTime(
+          _displayMonth.year,
+          _displayMonth.month,
+          _selectedDay!,
+        );
+      }
+    });
     if (view == _TaskView.calendar) _loadCalendar();
+    if (view == _TaskView.timeline) _loadTimeline();
   }
 
   Future<void> _moveTaskInMatrix(Task task, String quadrant) async {
@@ -254,6 +411,7 @@ class _TasksPageState extends State<TasksPage> {
   Future<void> _refresh() async {
     await _loadTasks();
     if (mounted && _view == _TaskView.calendar) await _loadCalendar();
+    if (mounted && _view == _TaskView.timeline) await _loadTimeline();
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -264,6 +422,7 @@ class _TasksPageState extends State<TasksPage> {
       if (mounted) {
         await _loadTasks();
         if (mounted && _view == _TaskView.calendar) await _loadCalendar();
+        if (mounted && _view == _TaskView.timeline) await _loadTimeline();
       }
     } catch (error) {
       if (mounted) {
@@ -295,11 +454,56 @@ class _TasksPageState extends State<TasksPage> {
         startDate: draft.startDate,
         status: draft.status,
         deadline: draft.deadline,
+        startTime: draft.startTime,
+        endTime: draft.endTime,
         priority: draft.priority,
         urgent: draft.urgent,
         moscow: draft.moscow,
         tags: draft.tags,
       );
+    });
+  }
+
+  Future<void> _createFromTemplate(TaskTemplate template) async {
+    if (_saving) return;
+    final projectId = _selectedProjectId != null && _selectedProjectId! > 0
+        ? _selectedProjectId
+        : null;
+    final project = _projects.where((item) => item.id == projectId);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(template.name),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                project.isEmpty
+                    ? 'Добавить задачи без проекта?'
+                    : 'Добавить задачи в проект «${project.first.name}»?',
+              ),
+              const SizedBox(height: 12),
+              for (final title in template.titles) Text('• $title'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Добавить задачи'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _perform(() async {
+      await _api.createTaskBatch(template.titles, projectId: projectId);
     });
   }
 
@@ -319,6 +523,9 @@ class _TasksPageState extends State<TasksPage> {
         status: draft.status,
         deadline: draft.deadline,
         updateDeadline: true,
+        startTime: draft.startTime,
+        endTime: draft.endTime,
+        updateTime: true,
         priority: draft.priority,
         urgent: draft.urgent,
         updateUrgent: true,
@@ -381,8 +588,8 @@ class _TasksPageState extends State<TasksPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Удалить задачу?'),
-        content: Text('«${task.title}» будет удалена из базы.'),
+        title: const Text('Переместить в корзину?'),
+        content: Text('«${task.title}» можно будет восстановить из корзины.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
@@ -390,7 +597,7 @@ class _TasksPageState extends State<TasksPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Удалить'),
+            child: const Text('В корзину'),
           ),
         ],
       ),
@@ -401,6 +608,7 @@ class _TasksPageState extends State<TasksPage> {
 
   Future<void> _setStatus(Task task, String status) async {
     if (task.status == status) return;
+    if (status == 'done') AppFeedback.selection();
     await _perform(() => _api.updateStatus(task.id, status));
   }
 
@@ -422,38 +630,101 @@ class _TasksPageState extends State<TasksPage> {
     await _perform(() => _api.updateDeadline(task.id, date));
   }
 
-  void _openOverdue(bool drawer) {
+  void _openMonthlyAnalytics(int? projectId, bool drawer) {
     setState(() {
+      _selectedProjectId = projectId;
+      _statsMode = false;
       _notesMode = false;
       _scheduleMode = false;
-      _selectedProjectId = null;
-      _overdueOnly = true;
-      _statusFilter = null;
-      _priorityFilter = null;
-      _tagFilter = null;
-      _view = _TaskView.list;
+      _trashMode = false;
+      _view = _TaskView.monthly;
+      _analyticsExpanded = true;
+    });
+    if (drawer) Navigator.of(context).pop();
+  }
+
+  void _openPlanningView(_TaskView view, bool drawer) {
+    setState(() {
+      _statsMode = false;
+      _notesMode = false;
+      _scheduleMode = false;
+      _trashMode = false;
+      _view = view;
+      _analyticsExpanded = true;
+    });
+    if (drawer) Navigator.of(context).pop();
+  }
+
+  void _openTrash(bool drawer) {
+    setState(() {
+      _trashMode = true;
+      _notesMode = false;
+      _scheduleMode = false;
+      _statsMode = false;
     });
     _loadTasks();
     if (drawer) Navigator.of(context).pop();
   }
 
-  void _selectProject(int? id, bool drawer) {
+  void _openStats(bool drawer) {
     setState(() {
+      _statsMode = true;
+      _trashMode = false;
       _notesMode = false;
       _scheduleMode = false;
+    });
+    if (drawer) Navigator.of(context).pop();
+  }
+
+  void _openChecklist(Task task) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => TaskChecklistDialog(api: _api, task: task),
+    );
+  }
+
+  void _openCalendarDay(int day, bool drawer) {
+    setState(() {
+      _statsMode = false;
+      _notesMode = false;
+      _scheduleMode = false;
+      _trashMode = false;
+      _view = _TaskView.calendar;
+      _displayMonth = _miniMonth;
+      _selectedDay = day;
+      _calendar = null;
+    });
+    _loadCalendar();
+    if (drawer) Navigator.of(context).pop();
+  }
+
+  void _selectProject(int? id, bool drawer) {
+    setState(() {
+      _statsMode = false;
+      _notesMode = false;
+      _scheduleMode = false;
+      _trashMode = false;
       _selectedProjectId = id;
+      _view = _TaskView.board;
       _overdueOnly = false;
+      if (_view == _TaskView.matrix || _view == _TaskView.moscow) {
+        _view = _TaskView.board;
+      }
       if (_view == _TaskView.calendar) _calendar = null;
+      if (_view == _TaskView.timeline) _timeline = null;
     });
     if (_hasFilters) _loadTasks();
     if (_view == _TaskView.calendar) _loadCalendar();
+    if (_view == _TaskView.timeline) _loadTimeline();
     if (drawer) Navigator.of(context).pop();
   }
 
   void _openNotes(bool drawer) {
     setState(() {
+      _statsMode = false;
       _notesMode = true;
       _scheduleMode = false;
+      _trashMode = false;
       _notesTaskId = null;
     });
     if (drawer) Navigator.of(context).pop();
@@ -461,23 +732,169 @@ class _TasksPageState extends State<TasksPage> {
 
   void _openTaskNotes(Task task) {
     setState(() {
+      _statsMode = false;
       _notesMode = true;
       _scheduleMode = false;
+      _trashMode = false;
       _notesTaskId = task.id;
     });
   }
 
+  int get _navigationIndex {
+    if (_statsMode) return 0;
+    if (_scheduleMode) return 1;
+    if (_notesMode) return 3;
+    if (_trashMode || _view == _TaskView.matrix ||
+        _view == _TaskView.moscow ||
+        _view == _TaskView.monthly) return 4;
+    return 2;
+  }
+
+  String get _sectionKey {
+    if (_statsMode) return 'stats';
+    if (_trashMode) return 'trash';
+    if (_notesMode) return 'notes';
+    if (_scheduleMode) return 'plan';
+    return switch (_view) {
+      _TaskView.calendar => 'calendar',
+      _TaskView.timeline => 'timeline',
+      _TaskView.monthly => 'monthly',
+      _TaskView.matrix => 'matrix',
+      _TaskView.moscow => 'moscow',
+      _ => 'tasks',
+    };
+  }
+
+  void _selectDestination(int index) {
+    AppFeedback.selection();
+    if (index != 4) _statsMode = false;
+    switch (index) {
+      case 0:
+        _openStats(false);
+      case 1:
+        _openSchedule(false);
+      case 2:
+        _selectProject(null, false);
+      case 3:
+        _openNotes(false);
+      case 4:
+        _openMoreSheet();
+    }
+  }
+
+  void _openMoreSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpace.sm),
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * .65,
+            child: ListView(
+            children: [
+              ExpansionTile(
+                leading: const Icon(Icons.grid_4x4_outlined),
+                title: const Text('Аналитика'),
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.insights_outlined),
+                    title: const Text('Аналитика за месяц'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openMonthlyAnalytics(null, false);
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.grid_4x4_outlined),
+                    title: const Text('Матрица Эйзенхауэра'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openPlanningView(_TaskView.matrix, false);
+                    },
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.category_outlined),
+                    title: const Text('MoSCoW'),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _openPlanningView(_TaskView.moscow, false);
+                    },
+                  ),
+                ],
+              ),
+              if (DeadlineReminders.supported)
+                FutureBuilder<bool>(
+                  future: DeadlineReminders.isEnabled(),
+                  builder: (context, snapshot) {
+                    final active = snapshot.data ?? false;
+                    return ListTile(
+                      leading: Icon(active
+                        ? Icons.notifications_off_outlined
+                        : Icons.notifications_active_outlined),
+                      title: Text(active
+                        ? 'Выключить напоминания' : 'Включить напоминания'),
+                      subtitle: const Text('Накануне и в день срока, в 09:00'),
+                      onTap: !snapshot.hasData ? null : () async {
+                        Navigator.pop(sheetContext);
+                        try {
+                          if (active) {
+                            await DeadlineReminders.disable();
+                          } else {
+                            final allowed = await DeadlineReminders.enable();
+                            if (allowed) await DeadlineReminders.sync(_tasks);
+                            if (!allowed && this.context.mounted) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(const SnackBar(
+                                content: Text('Разрешите уведомления в настройках Android')));
+                            }
+                          }
+                        } catch (error) {
+                          if (this.context.mounted) ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text('Не удалось изменить настройку: $error')));
+                        }
+                      },
+                    );
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.folder_outlined),
+                title: const Text('Проекты'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _shellKey.currentState?.openDrawer();
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.delete_outline_rounded),
+                title: const Text('Корзина'),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  _openTrash(false);
+                },
+              ),
+            ],
+          ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _openSchedule(bool drawer) {
     setState(() {
+      _statsMode = false;
       _notesMode = false;
       _scheduleMode = true;
+      _trashMode = false;
     });
     if (drawer) Navigator.of(context).pop();
   }
 
   void _openScheduleCalendar() {
     setState(() {
+      _statsMode = false;
       _scheduleMode = false;
+      _trashMode = false;
       _view = _TaskView.calendar;
       _showSchedule = true;
     });
@@ -488,12 +905,19 @@ class _TasksPageState extends State<TasksPage> {
     setState(() {
       _showSchedule = enabled;
       _calendar = null;
+      _timeline = null;
     });
-    _loadCalendar();
+    if (_view == _TaskView.timeline) {
+      _loadTimeline();
+    } else {
+      _loadCalendar();
+    }
   }
 
   Future<void> _createSchedule() async {
-    final initialDate = _selectedDay == null
+    final initialDate = _view == _TaskView.timeline
+        ? _timelineDate
+        : _selectedDay == null
         ? DateTime(_displayMonth.year, _displayMonth.month, 1)
         : DateTime(_displayMonth.year, _displayMonth.month, _selectedDay!);
     final draft = await showDialog<ScheduleDraft>(
@@ -621,13 +1045,172 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   String get _pageTitle {
-    if (_overdueOnly && _selectedProjectId == null) return 'Просрочено';
+    if (_view == _TaskView.matrix) return 'Матрица Эйзенхауэра';
+    if (_view == _TaskView.moscow) return 'Матрица MoSCoW';
+    if (_overdueOnly && _selectedProjectId == null) return 'Просроченные';
     if (_selectedProjectId == null) return 'Все задачи';
-    if (_selectedProjectId == -1) return 'Без проекта';
+    if (_selectedProjectId == -1) return 'Задачи без проекта';
     for (final project in _projects) {
       if (project.id == _selectedProjectId) return project.name;
     }
     return 'Все задачи';
+  }
+
+  Widget _sidebarMonth(bool drawer) {
+    const months = [
+      'Январь',
+      'Февраль',
+      'Март',
+      'Апрель',
+      'Май',
+      'Июнь',
+      'Июль',
+      'Август',
+      'Сентябрь',
+      'Октябрь',
+      'Ноябрь',
+      'Декабрь',
+    ];
+    final month = _miniMonth;
+    final offset = DateTime(month.year, month.month, 1).weekday - 1;
+    final days = DateUtils.getDaysInMonth(month.year, month.month);
+    final rows = ((offset + days) / 7).ceil();
+    final today = DateTime.now();
+    final counts = <int, int>{};
+    for (final task in _tasks) {
+      final deadline = DateTime.tryParse(task.deadline ?? '');
+      if (!task.isDone &&
+          deadline != null &&
+          deadline.year == month.year &&
+          deadline.month == month.month) {
+        counts.update(deadline.day, (count) => count + 1, ifAbsent: () => 1);
+      }
+    }
+    return Container(
+      margin: const EdgeInsets.only(top: 20, bottom: 20),
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF203A5B),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: const Color(0xFF365477)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${months[month.month - 1]} ${month.year}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              for (final step in [-1, 1])
+                InkWell(
+                  borderRadius: BorderRadius.circular(6),
+                  onTap: () => setState(
+                    () => _miniMonth = DateTime(month.year, month.month + step),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(3),
+                    child: Icon(
+                      step == -1
+                          ? Icons.chevron_left_rounded
+                          : Icons.chevron_right_rounded,
+                      size: 19,
+                      color: _navMuted,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              for (final label in ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'])
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: const TextStyle(color: _navMuted, fontSize: 10),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: rows * 27,
+            child: GridView.builder(
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 7,
+                mainAxisExtent: 27,
+              ),
+              itemCount: rows * 7,
+              itemBuilder: (context, index) {
+                final day = index - offset + 1;
+                if (day < 1 || day > days) return const SizedBox.shrink();
+                final isToday =
+                    today.year == month.year &&
+                    today.month == month.month &&
+                    today.day == day;
+                final count = counts[day] ?? 0;
+                return Tooltip(
+                  message: count == 0
+                      ? 'Открыть $day число'
+                      : 'Задач со сроком: $count',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _openCalendarDay(day, drawer),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        if (isToday)
+                          Container(
+                            width: 25,
+                            height: 25,
+                            decoration: const BoxDecoration(
+                              color: _blue,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        Text(
+                          '$day',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: isToday || count > 0
+                                ? FontWeight.w700
+                                : FontWeight.w400,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (count > 0)
+                          Positioned(
+                            bottom: 0,
+                            child: Container(
+                              width: 4,
+                              height: 4,
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFFFBC70),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _sidebar(bool drawer) {
@@ -667,128 +1250,164 @@ class _TasksPageState extends State<TasksPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 42),
-              const Text(
-                'РАБОЧЕЕ ПРОСТРАНСТВО',
-                style: TextStyle(
-                  color: _navMuted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.15,
-                ),
-              ),
-              const SizedBox(height: 12),
-              _navigationRow(
-                'Все задачи',
-                Icons.grid_view_rounded,
-                !_notesMode &&
-                    !_scheduleMode &&
-                    _selectedProjectId == null &&
-                    !_overdueOnly,
-                _tasks.length,
-                () => _selectProject(null, drawer),
-              ),
-              _navigationRow(
-                'Просрочено',
-                Icons.warning_amber_rounded,
-                !_notesMode &&
-                    !_scheduleMode &&
-                    _overdueOnly &&
-                    _selectedProjectId == null,
-                _tasks.where((task) => task.isOverdue).length,
-                () => _openOverdue(drawer),
-              ),
-              _navigationRow(
-                'Без проекта',
-                Icons.inbox_outlined,
-                !_notesMode && !_scheduleMode && _selectedProjectId == -1,
-                _tasks.where((task) => task.projectId == null).length,
-                () => _selectProject(-1, drawer),
-              ),
-              _navigationRow(
-                'Заметки',
-                Icons.sticky_note_2_outlined,
-                _notesMode,
-                null,
-                () => _openNotes(drawer),
-              ),
-              _navigationRow(
-                'Расписание',
-                Icons.event_note_outlined,
-                _scheduleMode,
-                null,
-                () => _openSchedule(drawer),
-              ),
-              const SizedBox(height: 28),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'ПРОЕКТЫ',
-                      style: TextStyle(
-                        color: _navMuted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.15,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Новый проект',
-                    onPressed: _saving ? null : _createProject,
-                    icon: const Icon(
-                      Icons.add_rounded,
-                      color: Color(0xFF78ACFF),
-                    ),
-                  ),
-                ],
-              ),
+              _sidebarMonth(drawer),
               Expanded(
-                child: _projects.isEmpty
-                    ? const Padding(
-                        padding: EdgeInsets.only(top: 14),
-                        child: Text(
-                          'Здесь появятся ваши проекты',
-                          style: TextStyle(color: _navMuted, fontSize: 13),
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'РАБОЧЕЕ ПРОСТРАНСТВО',
+                        style: TextStyle(
+                          color: _navMuted,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.15,
                         ),
-                      )
-                    : ListView.builder(
-                        itemCount: _projects.length,
-                        itemBuilder: (context, index) {
-                          final project = _projects[index];
-                          return _navigationRow(
-                            project.name,
-                            Icons.folder_outlined,
-                            !_notesMode &&
-                                !_scheduleMode &&
-                                _selectedProjectId == project.id,
-                            _tasks
-                                .where((task) => task.projectId == project.id)
-                                .length,
-                            () => _selectProject(project.id, drawer),
-                            accent: _projectAccent(project.id),
-                            trailing: PopupMenuButton<String>(
-                              tooltip: 'Действия с проектом',
-                              icon: const Icon(
-                                Icons.more_vert_rounded,
-                                size: 18,
+                      ),
+                      const SizedBox(height: 12),
+                      _navigationRow(
+                        'Сводка недели', Icons.dashboard_outlined,
+                        _statsMode, null, () => _openStats(drawer),
+                      ),
+                      _navigationRow(
+                        'План по дням', Icons.calendar_view_week_rounded,
+                        _scheduleMode, null, () => _openSchedule(drawer),
+                      ),
+                      _navigationRow(
+                        'Все задачи', Icons.grid_view_rounded,
+                        !_notesMode && !_scheduleMode && !_trashMode &&
+                            !_statsMode &&
+                            (_view == _TaskView.board || _view == _TaskView.list) &&
+                            _selectedProjectId == null && !_overdueOnly,
+                        _tasks.length, () => _selectProject(null, drawer),
+                      ),
+                      _navigationRow(
+                        'Заметки', Icons.sticky_note_2_outlined, _notesMode,
+                        null, () => _openNotes(drawer),
+                      ),
+                      ExpansionTile(
+                        initiallyExpanded: _analyticsExpanded,
+                        onExpansionChanged: (expanded) =>
+                            setState(() => _analyticsExpanded = expanded),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                        iconColor: const Color(0xFF87B5FF),
+                        collapsedIconColor: _navMuted,
+                        leading: const Icon(Icons.grid_4x4_outlined, color: _navMuted),
+                        title: const Text('Аналитика',
+                            style: TextStyle(color: Colors.white)),
+                        children: [
+                          _navigationRow(
+                            'Аналитика за месяц', Icons.insights_outlined,
+                            !_scheduleMode && !_notesMode && !_trashMode &&
+                                !_statsMode && _view == _TaskView.monthly,
+                            null, () => _openMonthlyAnalytics(null, drawer),
+                          ),
+                          _navigationRow(
+                            'Матрица Эйзенхауэра', Icons.grid_4x4_outlined,
+                            !_scheduleMode && !_notesMode && !_trashMode &&
+                                !_statsMode && _view == _TaskView.matrix,
+                            null, () => _openPlanningView(_TaskView.matrix, drawer),
+                          ),
+                          _navigationRow(
+                            'MoSCoW', Icons.category_outlined,
+                            !_scheduleMode && !_notesMode && !_trashMode &&
+                                !_statsMode && _view == _TaskView.moscow,
+                            null, () => _openPlanningView(_TaskView.moscow, drawer),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 28),
+                      Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'ПРОЕКТЫ',
+                              style: TextStyle(
                                 color: _navMuted,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 1.15,
                               ),
-                              onSelected: (value) {
-                                if (value == 'delete') _deleteProject(project);
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text('Удалить проект'),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Новый проект',
+                            onPressed: _saving ? null : _createProject,
+                            icon: const Icon(
+                              Icons.add_rounded,
+                              color: Color(0xFF78ACFF),
+                            ),
+                          ),
+                        ],
+                      ),
+                      _projects.isEmpty
+                          ? const Padding(
+                              padding: EdgeInsets.only(top: 14),
+                              child: Text(
+                                'Здесь появятся ваши проекты',
+                                style: TextStyle(
+                                  color: _navMuted,
+                                  fontSize: 13,
                                 ),
+                              ),
+                            )
+                          : Column(
+                              children: [
+                                for (final project in _projects)
+                                  _navigationRow(
+                                    project.name,
+                                    Icons.folder_outlined,
+                                    !_notesMode &&
+                                        !_scheduleMode &&
+                                        !_trashMode &&
+                                        !_statsMode &&
+                                        (_view == _TaskView.board ||
+                                            _view == _TaskView.list) &&
+                                        _view != _TaskView.matrix &&
+                                        _view != _TaskView.moscow &&
+                                        _selectedProjectId == project.id,
+                                    _tasks
+                                        .where(
+                                          (task) =>
+                                              task.projectId == project.id,
+                                        )
+                                        .length,
+                                    () => _selectProject(project.id, drawer),
+                                    accent: _projectAccent(project.id),
+                                    trailing: PopupMenuButton<String>(
+                                      tooltip: 'Действия с проектом',
+                                      icon: const Icon(
+                                        Icons.more_vert_rounded,
+                                        size: 18,
+                                        color: _navMuted,
+                                      ),
+                                      onSelected: (value) {
+                                        if (value == 'delete')
+                                          _deleteProject(project);
+                                      },
+                                      itemBuilder: (_) => const [
+                                        PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text('Удалить проект'),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
                               ],
                             ),
-                          );
-                        },
-                      ),
+                    ],
+                  ),
+                ),
               ),
               const Divider(color: Color(0xFF344B6A)),
+              _navigationRow(
+                'Корзина',
+                Icons.delete_outline_rounded,
+                _trashMode,
+                _trashTasks.length,
+                () => _openTrash(drawer),
+              ),
               const Padding(
                 padding: EdgeInsets.only(top: 10),
                 child: Text(
@@ -931,9 +1550,11 @@ class _TasksPageState extends State<TasksPage> {
   }
 
   Widget _taskCard(Task task) {
+    final scheme = Theme.of(context).colorScheme;
     final project = _projects.where((item) => item.id == task.projectId);
     final started = DateTime.tryParse(task.startDate ?? '');
     final due = DateTime.tryParse(task.deadline ?? '');
+    final daysLeft = task.isDone ? null : task.daysUntilDeadline();
     final today = DateTime.now();
     final overdue =
         due != null &&
@@ -952,8 +1573,8 @@ class _TasksPageState extends State<TasksPage> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(10, 12, 7, 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: _line),
+        color: scheme.surface,
+        border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(11),
         boxShadow: const [
           BoxShadow(
@@ -994,7 +1615,9 @@ class _TasksPageState extends State<TasksPage> {
                     Text(
                       task.title,
                       style: TextStyle(
-                        color: task.isDone ? _muted : _ink,
+                        color: task.isDone
+                            ? scheme.onSurfaceVariant
+                            : scheme.onSurface,
                         fontWeight: FontWeight.w700,
                         fontSize: 14,
                         decoration: task.isDone
@@ -1008,7 +1631,7 @@ class _TasksPageState extends State<TasksPage> {
                         task.description,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: _muted, height: 1.4),
+                        style: TextStyle(color: scheme.onSurfaceVariant, height: 1.4),
                       ),
                     ],
                     const SizedBox(height: 14),
@@ -1046,6 +1669,22 @@ class _TasksPageState extends State<TasksPage> {
                             overdue
                                 ? const Color(0xFFFFECEF)
                                 : const Color(0xFFF0F3F8),
+                          ),
+                        if (task.startTime != null && task.endTime != null)
+                          _tag(
+                            Icons.access_time_rounded,
+                            '${task.startTime!.substring(0, 5)}–${task.endTime!.substring(0, 5)}',
+                            _blue,
+                            const Color(0xFFEDF2FF),
+                          ),
+                        if (daysLeft != null)
+                          _tag(
+                            Icons.hourglass_bottom_outlined,
+                            deadlineCountdownLabel(daysLeft),
+                            daysLeft < 0 ? const Color(0xFFDA5262) : _blue,
+                            daysLeft < 0
+                                ? const Color(0xFFFFECEF)
+                                : const Color(0xFFEDF2FF),
                           ),
                         if (project.isNotEmpty)
                           _tag(
@@ -1127,11 +1766,13 @@ class _TasksPageState extends State<TasksPage> {
             icon: const Icon(Icons.more_horiz_rounded, color: _muted),
             onSelected: (value) {
               if (value == 'edit') _editTask(task);
+              if (value == 'checklist') _openChecklist(task);
               if (value == 'notes') _openTaskNotes(task);
               if (value == 'delete') _deleteTask(task);
             },
             itemBuilder: (_) => const [
               PopupMenuItem(value: 'edit', child: Text('Редактировать')),
+              PopupMenuItem(value: 'checklist', child: Text('Чек-лист')),
               PopupMenuItem(value: 'notes', child: Text('Заметки задачи')),
               PopupMenuItem(value: 'delete', child: Text('Удалить')),
             ],
@@ -1267,19 +1908,14 @@ class _TasksPageState extends State<TasksPage> {
         label: Text('Список'),
       ),
       ButtonSegment(
-        value: _TaskView.matrix,
-        icon: Icon(Icons.grid_4x4_outlined),
-        label: Text('Матрица'),
-      ),
-      ButtonSegment(
-        value: _TaskView.moscow,
-        icon: Icon(Icons.category_outlined),
-        label: Text('MoSCoW'),
-      ),
-      ButtonSegment(
         value: _TaskView.calendar,
         icon: Icon(Icons.calendar_month_outlined),
         label: Text('Календарь'),
+      ),
+      ButtonSegment(
+        value: _TaskView.timeline,
+        icon: Icon(Icons.view_week_outlined),
+        label: Text('Таймлайн'),
       ),
     ],
     selected: {_view},
@@ -1287,6 +1923,7 @@ class _TasksPageState extends State<TasksPage> {
   );
 
   Widget _content(double width, bool mobile) {
+    final scheme = Theme.of(context).colorScheme;
     final tasks = _visibleTasks;
     final done = tasks.where((task) => task.isDone).toList();
     final pending = tasks.where((task) => task.status == 'todo').toList();
@@ -1320,38 +1957,65 @@ class _TasksPageState extends State<TasksPage> {
                 ),
               const SizedBox(height: 8),
               Text(
-                'РАБОЧЕЕ ПРОСТРАНСТВО  /  ${_pageTitle.toUpperCase()}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.1,
-                ),
-              ),
-              const SizedBox(height: 13),
-              Text(
                 _pageTitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: mobile ? 27 : 34,
-                  fontWeight: FontWeight.w800,
-                  color: _ink,
+                  fontSize: mobile ? 24 : 28,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.onSurface,
                 ),
               ),
               const SizedBox(height: 6),
               Text(
                 '${tasks.length} задач · ${done.length} выполнено',
-                style: const TextStyle(color: _muted),
+                style: TextStyle(color: scheme.onSurfaceVariant),
               ),
+              if (_selectedProjectId != null && _selectedProjectId! > 0 &&
+                  (_view == _TaskView.board || _view == _TaskView.list))
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => _openMonthlyAnalytics(_selectedProjectId, false),
+                      icon: const Icon(Icons.insights_outlined),
+                      label: const Text('Аналитика проекта за месяц'),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              if (!_notesMode && !_scheduleMode && !_trashMode &&
+                  !_statsMode && _view != _TaskView.matrix &&
+                  _view != _TaskView.moscow)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilterChip(
+                    avatar: Icon(Icons.inbox_outlined, size: 20,
+                        color: _selectedProjectId == -1 ? Colors.white : _blue),
+                    label: Text(_selectedProjectId == -1
+                        ? 'Только задачи без проекта' : 'Показать задачи без проекта'),
+                    selected: _selectedProjectId == -1,
+                    showCheckmark: true,
+                    checkmarkColor: Colors.white,
+                    backgroundColor: const Color(0xFFEAF0FF),
+                    selectedColor: _blue,
+                    side: const BorderSide(color: _blue, width: 1.5),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    labelStyle: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: _selectedProjectId == -1 ? Colors.white : _blue,
+                    ),
+                    onSelected: (selected) =>
+                        _selectProject(selected ? -1 : null, false),
+                  ),
+                ),
               const SizedBox(height: 24),
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: _line),
+                  color: scheme.surface,
+                  border: Border.all(color: scheme.outlineVariant),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Column(
@@ -1372,16 +2036,35 @@ class _TasksPageState extends State<TasksPage> {
                             ),
                           ),
                         ),
-                        SizedBox(
-                          width: mobile
-                              ? toolbarWidth
-                              : (toolbarWidth < 620 ? toolbarWidth : 620.0),
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: _viewSelector(),
+                        if (mobile)
+                          OutlinedButton.icon(
+                            onPressed: () => setState(() =>
+                              _filtersExpanded = !_filtersExpanded),
+                            icon: Icon(_filtersExpanded
+                              ? Icons.expand_less_rounded : Icons.tune_rounded),
+                            label: Text(_filtersExpanded
+                              ? 'Скрыть фильтры' : 'Фильтры и сортировка'),
                           ),
-                        ),
-                        if (_view != _TaskView.calendar)
+                        if (_view == _TaskView.matrix ||
+                            _view == _TaskView.moscow)
+                          OutlinedButton.icon(
+                            onPressed: () => _changeView(_TaskView.board),
+                            icon: const Icon(Icons.arrow_back_rounded),
+                            label: const Text('К задачам'),
+                          )
+                        else
+                          SizedBox(
+                            width: mobile
+                                ? toolbarWidth
+                                : (toolbarWidth < 620 ? toolbarWidth : 620.0),
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: _viewSelector(),
+                            ),
+                          ),
+                        if ((!mobile || _filtersExpanded) &&
+                            _view != _TaskView.calendar &&
+                            _view != _TaskView.timeline)
                           SizedBox(
                             width: 195,
                             child: DropdownButtonFormField<String>(
@@ -1416,7 +2099,9 @@ class _TasksPageState extends State<TasksPage> {
                                     ),
                             ),
                           ),
-                        if (_view != _TaskView.calendar)
+                        if ((!mobile || _filtersExpanded) &&
+                            _view != _TaskView.calendar &&
+                            _view != _TaskView.timeline)
                           IconButton(
                             tooltip: _descending
                                 ? 'Обратный порядок'
@@ -1433,12 +2118,42 @@ class _TasksPageState extends State<TasksPage> {
                                   : Icons.arrow_downward_rounded,
                             ),
                           ),
-                        FilledButton.icon(
-                          onPressed: _saving ? null : _createTask,
-                          icon: const Icon(Icons.add_rounded),
-                          label: const Text('Новая задача'),
+                        if (MediaQuery.sizeOf(context).width >= 600) Tooltip(
+                          message: 'Новая задача · Ctrl+N',
+                          child: FilledButton.icon(
+                            onPressed: _saving ? null : _createTask,
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Новая задача'),
+                          ),
                         ),
-                        if (_view == _TaskView.calendar) ...[
+                        if (!mobile || _filtersExpanded) PopupMenuButton<TaskTemplate>(
+                          tooltip: 'Готовые наборы задач',
+                          enabled: !_saving,
+                          onSelected: _createFromTemplate,
+                          itemBuilder: (_) => [
+                            for (final template in taskTemplates)
+                              PopupMenuItem(
+                                value: template,
+                                child: Text(template.name),
+                              ),
+                          ],
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.playlist_add_outlined),
+                                SizedBox(width: 5),
+                                Text('Набор задач'),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (_view == _TaskView.calendar ||
+                            _view == _TaskView.timeline) ...[
                           OutlinedButton.icon(
                             onPressed: _saving ? null : _createSchedule,
                             icon: const Icon(Icons.event_note_outlined),
@@ -1451,7 +2166,7 @@ class _TasksPageState extends State<TasksPage> {
                               const SizedBox(width: 5),
                               Switch(
                                 value: _showSchedule,
-                                onChanged: _calendarLoading
+                                onChanged: _calendarLoading || _timelineLoading
                                     ? null
                                     : _toggleSchedule,
                               ),
@@ -1465,8 +2180,8 @@ class _TasksPageState extends State<TasksPage> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 14),
-                    Wrap(
+                    if (!mobile || _filtersExpanded) const SizedBox(height: 14),
+                    if (!mobile || _filtersExpanded) Wrap(
                       spacing: 10,
                       runSpacing: 10,
                       crossAxisAlignment: WrapCrossAlignment.center,
@@ -1604,34 +2319,24 @@ class _TasksPageState extends State<TasksPage> {
                 ),
               if (_view == _TaskView.list && !_loading && tasks.isEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 60,
-                    horizontal: 18,
-                  ),
+                  padding: const EdgeInsets.symmetric(vertical: 40),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: _line),
+                    color: scheme.surface,
+                    border: Border.all(color: scheme.outlineVariant),
                     borderRadius: BorderRadius.circular(15),
                   ),
-                  child: Column(
-                    children: [
-                      const Icon(
-                        Icons.task_alt_rounded,
-                        color: _blue,
-                        size: 40,
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        _search.text.isNotEmpty
-                            ? 'По запросу ничего не найдено'
-                            : 'Здесь пока нет задач',
-                        style: const TextStyle(
-                          color: _ink,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
+                  child: AppEmptyState(
+                    icon: _search.text.isNotEmpty
+                        ? Icons.search_off_rounded
+                        : Icons.task_alt_rounded,
+                    title: _search.text.isNotEmpty
+                        ? 'По запросу ничего не найдено'
+                        : 'Здесь пока нет задач',
+                    description: _search.text.isNotEmpty
+                        ? 'Попробуйте изменить запрос или сбросить фильтры.'
+                        : 'Добавьте первую задачу и начните планировать работу.',
+                    actionLabel: _search.text.isEmpty ? 'Новая задача' : null,
+                    onAction: _search.text.isEmpty && !_saving ? _createTask : null,
                   ),
                 )
               else if (_view == _TaskView.board)
@@ -1694,6 +2399,30 @@ class _TasksPageState extends State<TasksPage> {
                   taskBuilder: _taskCard,
                   onCancelOccurrence: _cancelOccurrence,
                 )
+              else if (_view == _TaskView.timeline)
+                TaskTimeline(
+                  start: _timelineStart,
+                  end: _timelineEnd,
+                  days: _timelineDays,
+                  week: _timelineWeek,
+                  loading: _timelineLoading,
+                  error: _timelineError,
+                  onNavigate: _navigateTimeline,
+                  onToday: () {
+                    setState(
+                      () => _timelineDate = DateUtils.dateOnly(DateTime.now()),
+                    );
+                    _loadTimeline();
+                  },
+                  onDateSelected: (day) {
+                    setState(() => _timelineDate = DateUtils.dateOnly(day));
+                    _loadTimeline();
+                  },
+                  onWeekChanged: _switchTimelineMode,
+                  onRetry: _loadTimeline,
+                  onTaskTap: _editTask,
+                  onScheduleTap: _cancelOccurrence,
+                )
               else
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 760),
@@ -1708,53 +2437,245 @@ class _TasksPageState extends State<TasksPage> {
     );
   }
 
+  Future<void> _deletePermanently(Task task) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Удалить навсегда?'),
+        content: Text('«${task.title}» уже нельзя будет восстановить.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Удалить навсегда'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await _perform(() => _api.deleteTaskPermanently(task.id));
+    }
+  }
+
+  Widget _trashContent(bool mobile) {
+    final width = MediaQuery.sizeOf(context).width;
+    return ListView(
+      padding: EdgeInsets.symmetric(horizontal: mobile ? 18 : 32, vertical: 24),
+      children: [
+        if (mobile)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Builder(
+              builder: (context) => IconButton(
+                tooltip: 'Открыть меню',
+                onPressed: () => Scaffold.of(context).openDrawer(),
+                icon: const Icon(Icons.menu_rounded),
+              ),
+            ),
+          ),
+        const Text(
+          'РАБОЧЕЕ ПРОСТРАНСТВО  /  КОРЗИНА',
+          style: TextStyle(
+            color: _muted,
+            fontSize: 10,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 1.1,
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Text(
+          'Корзина',
+          style: TextStyle(
+            fontSize: 32,
+            fontWeight: FontWeight.w800,
+            color: _ink,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          '${_trashTasks.length} удалённых задач',
+          style: const TextStyle(color: _muted),
+        ),
+        const SizedBox(height: 24),
+        if (_loading) const LinearProgressIndicator(minHeight: 2),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(_error!, style: const TextStyle(color: Colors.red)),
+          ),
+        if (!_loading && _trashTasks.isEmpty)
+          Container(
+            height: 205,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              border: Border.all(color: _line),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: const Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.delete_outline_rounded, size: 38, color: _blue),
+                SizedBox(height: 12),
+                Text(
+                  'Корзина пуста',
+                  style: TextStyle(
+                    color: _ink,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        for (final task in _trashTasks)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: width < 800 ? width : 850),
+            child: Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      task.title,
+                      style: const TextStyle(
+                        color: _ink,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Статус: ${switch (task.status) {
+                        'done' => 'Готово',
+                        'in_progress' => 'В работе',
+                        _ => 'Сделать',
+                      }}${task.deletedAt == null ? '' : '  ·  Удалено ${task.deletedAt!.substring(0, 10)}'}',
+                      style: const TextStyle(color: _muted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () => _perform(() => _api.restoreTask(task.id)),
+                          icon: const Icon(Icons.restore_rounded, size: 18),
+                          label: const Text('Восстановить'),
+                        ),
+                        TextButton.icon(
+                          onPressed: _saving
+                              ? null
+                              : () => _deletePermanently(task),
+                          icon: const Icon(
+                            Icons.delete_forever_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Удалить навсегда'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final mobile = constraints.maxWidth < 800;
-        return Scaffold(
-          drawer: mobile ? Drawer(width: 252, child: _sidebar(true)) : null,
-          body: Row(
-            children: [
-              if (!mobile) _sidebar(false),
-              Expanded(
-                child: _scheduleMode
-                    ? SchedulePage(
-                        api: _api,
-                        projects: _projects,
-                        onChanged: () {
-                          if (_showSchedule) _loadCalendar();
-                        },
-                        onShowCalendar: _openScheduleCalendar,
-                        showMenu: mobile,
-                        selectedProjectId:
-                            _selectedProjectId != null &&
-                                _selectedProjectId! > 0
-                            ? _selectedProjectId
-                            : null,
-                      )
-                    : _notesMode
-                    ? NotesPage(
-                        api: _api,
-                        projects: _projects,
-                        tasks: _tasks,
-                        onTasksChanged: _loadTasks,
-                        showMenu: mobile,
-                        taskId: _notesTaskId,
-                        onClearTask: () => setState(() => _notesTaskId = null),
-                      )
-                    : _content(
-                        mobile
-                            ? constraints.maxWidth
-                            : constraints.maxWidth - 252,
-                        mobile,
-                      ),
-              ),
-            ],
-          ),
-        );
+    return TaskCreateShortcuts(
+      onCreate: () {
+        if (!_saving) _createTask();
       },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 1024;
+          final contentWidth = compact
+              ? constraints.maxWidth < 600
+                  ? constraints.maxWidth
+                  : constraints.maxWidth - 81
+              : constraints.maxWidth - 252;
+          return AppAdaptiveShell(
+            scaffoldKey: _shellKey,
+            sectionKey: _sectionKey,
+            selectedIndex: _navigationIndex,
+            onSelect: _selectDestination,
+            sidebar: _sidebar(false),
+            drawer: _sidebar(true),
+            floatingActionButton: _notesMode || _trashMode || _statsMode
+                ? null
+                : FloatingActionButton(
+                    tooltip: 'Новая задача',
+                    onPressed: _saving ? null : _createTask,
+                    child: const Icon(Icons.add_rounded),
+                  ),
+            body: _statsMode
+                ? WeeklyStatsPage(
+                    tasks: _tasks,
+                    projects: _projects,
+                    onCreateTask: () => _createTask(),
+                    onOpenTask: _editTask,
+                    onMenu: compact ? () => _shellKey.currentState?.openDrawer() : null,
+                  )
+                : _trashMode
+                ? _trashContent(compact)
+                : _scheduleMode
+                ? SchedulePage(
+                          api: _api,
+                          projects: _projects,
+                          tasks: _tasks,
+                          onlyWithoutProject: _selectedProjectId == -1,
+                          onTaskTap: _editTask,
+                          onCreateTask: () => _createTask(),
+                          onChanged: () {
+                            if (_showSchedule) _loadCalendar();
+                          },
+                          onShowCalendar: _openScheduleCalendar,
+                          showMenu: compact,
+                          selectedProjectId:
+                              _selectedProjectId != null &&
+                                  _selectedProjectId! > 0
+                              ? _selectedProjectId
+                              : null,
+                        )
+                : _notesMode
+                ? NotesPage(
+                          api: _api,
+                          projects: _projects,
+                          tasks: _tasks,
+                          onTasksChanged: _loadTasks,
+                          showMenu: compact,
+                          taskId: _notesTaskId,
+                          onClearTask: () =>
+                              setState(() => _notesTaskId = null),
+                          onReturnToTask: () => setState(() {
+                            _notesMode = false;
+                            _notesTaskId = null;
+                          }),
+                        )
+                : _view == _TaskView.monthly
+                ? MonthlyAnalyticsPage(
+                    tasks: _tasks,
+                    projects: _projects,
+                    projectId: _selectedProjectId,
+                    onProjectChanged: (id) => setState(() => _selectedProjectId = id),
+                    onOpenTask: _editTask,
+                    onMenu: compact ? () => _shellKey.currentState?.openDrawer() : null,
+                  )
+                : _content(contentWidth, compact),
+          );
+        },
+      ),
     );
   }
 }

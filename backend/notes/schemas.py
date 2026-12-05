@@ -8,17 +8,39 @@ from backend.tasks.schemas import TaskPriority, TaskStatus
 
 class TextSpan(BaseModel):
     text: str = Field(min_length=1, max_length=10000)
-    font_family: Literal["sans", "serif", "mono"] = "sans"
-    font_size: int = Field(default=14, ge=8, le=48)
+    font_family: Literal[
+        "sans", "serif", "mono", "times", "arial", "calibri", "georgia",
+        "cambria", "verdana", "tahoma", "trebuchet", "garamond", "palatino",
+        "book_antiqua", "century_gothic", "franklin_gothic", "candara",
+        "corbel", "constantia", "consolas", "courier", "segoe", "impact",
+    ] = "sans"
+    font_size: int = Field(default=14, ge=8, le=72)
     bold: bool = False
     italic: bool = False
     underline: bool = False
     color: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    highlight: str | None = Field(default=None, pattern=r"^#[0-9a-fA-F]{6}$")
+    strike: bool = False
+    double_underline: bool = False
+    superscript: bool = False
+    subscript: bool = False
+    small_caps: bool = False
+    all_caps: bool = False
+    hidden: bool = False
 
 
 class NoteBlock(BaseModel):
     type: Literal["paragraph", "heading", "bullet", "numbered"] = "paragraph"
     spans: list[TextSpan] = Field(default_factory=list, max_length=100)
+    alignment: Literal["left", "center", "right", "justify"] = "left"
+    line_spacing: float = Field(default=1.0, ge=1.0, le=3.0)
+    space_before: float = Field(default=0, ge=0, le=100)
+    space_after: float = Field(default=0, ge=0, le=100)
+    indent_left: float = Field(default=0, ge=0, le=120)
+    indent_right: float = Field(default=0, ge=0, le=120)
+    first_line_indent: float = Field(default=0, ge=0, le=120)
+    bullet: bool = False
+    numbered: bool = False
 
 
 class NoteCreate(BaseModel):

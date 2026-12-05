@@ -1,7 +1,10 @@
 package com.example.worknotes
 
 import android.app.Activity
+import android.Manifest
+import android.content.pm.PackageManager
 import android.content.Intent
+import android.os.Build
 import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -11,6 +14,8 @@ class MainActivity : FlutterActivity() {
     private val channelName = "worknotes/notes_files"
     private val pickRequest = 101
     private val saveRequest = 102
+    private val notificationRequest = 103
+    private var notificationResult: MethodChannel.Result? = null
     private var pending: MethodChannel.Result? = null
     private var saveBytes: ByteArray? = null
 
@@ -50,6 +55,51 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "worknotes/deadlines")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isEnabled" -> result.success(DeadlineReminders.enabled(this))
+                    "disable" -> {
+                        DeadlineReminders.setEnabled(this, false)
+                        DeadlineReminders.sync(this, "[]")
+                        result.success(true)
+                    }
+                    "enable" -> {
+                        if (Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                            PackageManager.PERMISSION_GRANTED) {
+                            notificationResult = result
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                notificationRequest)
+                        } else {
+                            DeadlineReminders.setEnabled(this, true)
+                            result.success(true)
+                        }
+                    }
+                    "sync" -> {
+                        try {
+                            DeadlineReminders.sync(this,
+                                call.argument<String>("tasks") ?: "[]")
+                            result.success(DeadlineReminders.enabled(this))
+                        } catch (error: Exception) {
+                            result.error("REMINDER", error.message, null)
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == notificationRequest) {
+            val allowed = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            DeadlineReminders.setEnabled(this, allowed)
+            notificationResult?.success(allowed)
+            notificationResult = null
+        }
     }
 
     @Deprecated("Required for Android's document picker")

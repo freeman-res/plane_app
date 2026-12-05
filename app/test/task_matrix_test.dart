@@ -8,6 +8,12 @@ import 'package:worknotes/core/api_client.dart';
 import 'package:worknotes/features/tasks/task.dart';
 import 'package:worknotes/features/tasks/task_matrix_board.dart';
 
+http.Response _utf8Response(String body, int statusCode) => http.Response(
+  body,
+  statusCode,
+  headers: const {'content-type': 'application/json; charset=utf-8'},
+);
+
 void main() {
   testWidgets('четыре квадрата, готовые задачи скрыты, перенос доступен', (
     tester,
@@ -77,7 +83,7 @@ void main() {
     expect(find.text('Готово'), findsNothing);
     await tester.tap(find.text('Переместить ▾').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Важно, не срочно').last);
+    await tester.tap(find.text('Важно, но не срочно').last);
     await tester.pumpAndSettle();
     expect(moved, ['1:not_urgent_important']);
   });
@@ -88,7 +94,7 @@ void main() {
         expect(request.method, 'PATCH');
         expect(request.url.path, '/tasks/6');
         expect(jsonDecode(request.body), {'priority': 'high', 'urgent': true});
-        return http.Response(
+        return _utf8Response(
           jsonEncode({
             'id': 6,
             'title': 'Перенесена',

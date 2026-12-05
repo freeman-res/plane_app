@@ -7,12 +7,15 @@ class Task {
     this.projectId,
     this.deadline,
     this.startDate,
+    this.startTime,
+    this.endTime,
     this.priority = 'medium',
     this.urgent,
     this.moscow,
     this.urgencyFromServer,
     this.tags = const [],
     this.isOverdue = false,
+    this.deletedAt,
   });
 
   final int id;
@@ -22,6 +25,8 @@ class Task {
   final int? projectId;
   final String? deadline;
   final String? startDate;
+  final String? startTime;
+  final String? endTime;
   final String priority;
 
   /// null means urgency follows the deadline (today or the next two days).
@@ -32,8 +37,19 @@ class Task {
   final bool? urgencyFromServer;
   final List<String> tags;
   final bool isOverdue;
+  final String? deletedAt;
 
   bool get isDone => status == 'done';
+
+  /// Calendar days until the selected deadline; negative values are past due.
+  int? daysUntilDeadline({DateTime? today}) {
+    final due = DateTime.tryParse(deadline ?? '');
+    if (due == null) return null;
+    final now = today ?? DateTime.now();
+    final dueDay = DateTime.utc(due.year, due.month, due.day);
+    final currentDay = DateTime.utc(now.year, now.month, now.day);
+    return dueDay.difference(currentDay).inDays;
+  }
 
   bool get isUrgent {
     if (urgencyFromServer != null) return urgencyFromServer!;
@@ -58,6 +74,8 @@ class Task {
       projectId: json['project_id'] as int?,
       deadline: json['deadline'] as String?,
       startDate: json['start_date'] as String?,
+      startTime: json['start_time'] as String?,
+      endTime: json['end_time'] as String?,
       priority: json['priority'] as String? ?? 'medium',
       urgent: json['urgent'] as bool?,
       moscow: json['moscow'] as String?,
@@ -66,6 +84,7 @@ class Task {
           .map((tag) => tag as String)
           .toList(),
       isOverdue: json['is_overdue'] as bool? ?? false,
+      deletedAt: json['deleted_at'] as String?,
     );
   }
 }

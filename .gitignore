@@ -18,6 +18,7 @@ backend/*.db-*
 backend/*.sqlite*
 backend/uploads/
 .vscode/
+backups/
 
 # Flutter and Dart generated files
 app/.dart_tool/

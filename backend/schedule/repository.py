@@ -8,7 +8,7 @@ from backend.schedule.schemas import ScheduleCreate, ScheduleEntry
 
 _FIELDS = (
     "title", "description", "project_id", "first_date", "ends_on",
-    "start_time", "end_time", "repeat_every_weeks",
+    "start_time", "end_time", "repeat_every_weeks", "repeat_unit", "repeat_interval",
 )
 
 
@@ -72,7 +72,7 @@ def update_entry(entry_id: int, changes: dict) -> ScheduleEntry | None:
             f"UPDATE schedule_entries SET {', '.join(f'{field} = ?' for field in fields)} WHERE id = ?",
             (*values, entry_id),
         )
-        if {"first_date", "ends_on", "repeat_every_weeks"} & changes.keys():
+        if {"first_date", "ends_on", "repeat_every_weeks", "repeat_unit", "repeat_interval"} & changes.keys():
             conn.execute("DELETE FROM schedule_exceptions WHERE entry_id = ?", (entry_id,))
         conn.commit()
         row = conn.execute("SELECT * FROM schedule_entries WHERE id = ?", (entry_id,)).fetchone()

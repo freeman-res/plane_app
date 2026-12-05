@@ -7,6 +7,8 @@ class ScheduleEntry {
     required this.startTime,
     required this.endTime,
     required this.repeatEveryWeeks,
+    this.repeatUnit,
+    this.repeatInterval = 1,
     this.projectId,
     this.endsOn,
     this.excludedDates = const [],
@@ -21,6 +23,8 @@ class ScheduleEntry {
   final String startTime;
   final String endTime;
   final int repeatEveryWeeks;
+  final String? repeatUnit;
+  final int repeatInterval;
   final List<String> excludedDates;
 
   factory ScheduleEntry.fromJson(Map<String, dynamic> json) => ScheduleEntry(
@@ -33,6 +37,8 @@ class ScheduleEntry {
     startTime: json['start_time'] as String,
     endTime: json['end_time'] as String,
     repeatEveryWeeks: json['repeat_every_weeks'] as int? ?? 1,
+    repeatUnit: json['repeat_unit'] as String?,
+    repeatInterval: json['repeat_interval'] as int? ?? 1,
     excludedDates: (json['excluded_dates'] as List<dynamic>? ?? const [])
         .cast<String>(),
   );
@@ -48,6 +54,8 @@ class ScheduleDraft {
     required this.startTime,
     required this.endTime,
     required this.repeatEveryWeeks,
+    this.repeatUnit,
+    this.repeatInterval = 1,
   });
   final String title;
   final String description;
@@ -57,6 +65,8 @@ class ScheduleDraft {
   final String startTime;
   final String endTime;
   final int repeatEveryWeeks;
+  final String? repeatUnit;
+  final int repeatInterval;
 
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -67,6 +77,8 @@ class ScheduleDraft {
     'start_time': startTime,
     'end_time': endTime,
     'repeat_every_weeks': repeatEveryWeeks,
+    if (repeatUnit != null) 'repeat_unit': repeatUnit,
+    'repeat_interval': repeatInterval,
   };
 }
 

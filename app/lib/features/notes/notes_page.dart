@@ -5,6 +5,8 @@ import '../projects/project.dart';
 import '../tasks/task.dart';
 import 'note.dart';
 import 'note_editor.dart';
+import '../../ui/app_components.dart';
+import '../../ui/app_theme.dart';
 
 class NotesPage extends StatefulWidget {
   const NotesPage({
@@ -16,6 +18,7 @@ class NotesPage extends StatefulWidget {
     this.showMenu = false,
     this.taskId,
     this.onClearTask,
+    this.onReturnToTask,
   });
   final ApiClient api;
   final List<Project> projects;
@@ -24,6 +27,7 @@ class NotesPage extends StatefulWidget {
   final bool showMenu;
   final int? taskId;
   final VoidCallback? onClearTask;
+  final VoidCallback? onReturnToTask;
 
   @override
   State<NotesPage> createState() => _NotesPageState();
@@ -87,7 +91,7 @@ class _NotesPageState extends State<NotesPage> {
     if (!mounted) return;
     await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
+      AppPageRoute(
         builder: (_) => NoteEditor(
           api: widget.api,
           projects: widget.projects,
@@ -140,7 +144,9 @@ class _NotesPageState extends State<NotesPage> {
               note.preview.toLowerCase().contains(query),
         )
         .toList();
-    return Column(
+    return Theme(
+      data: AppTheme.light,
+      child: Column(
       children: [
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
@@ -194,9 +200,9 @@ class _NotesPageState extends State<NotesPage> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: widget.onClearTask,
+                      onPressed: widget.onReturnToTask,
                       icon: const Icon(Icons.arrow_back),
-                      label: const Text('Все заметки'),
+                      label: const Text('К задаче'),
                     ),
                   ),
                 const SizedBox(height: 24),
@@ -386,6 +392,6 @@ class _NotesPageState extends State<NotesPage> {
           ),
         ),
       ],
-    );
+    ));
   }
 }

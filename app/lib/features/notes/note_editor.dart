@@ -9,9 +9,73 @@ import 'note.dart';
 import 'note_file_dialog.dart';
 import 'note_task_dialog.dart';
 import 'note_text_controller.dart';
+import '../../ui/app_theme.dart';
 
 const _accent = Color(0xFF4269EF);
 const _muted = Color(0xFF78879C);
+
+const _fonts = <(String, String)>[
+  ('times', 'Times New Roman'),
+  ('arial', 'Arial'),
+  ('calibri', 'Calibri'),
+  ('cambria', 'Cambria'),
+  ('georgia', 'Georgia'),
+  ('verdana', 'Verdana'),
+  ('tahoma', 'Tahoma'),
+  ('trebuchet', 'Trebuchet MS'),
+  ('garamond', 'Garamond'),
+  ('palatino', 'Palatino Linotype'),
+  ('book_antiqua', 'Book Antiqua'),
+  ('century_gothic', 'Century Gothic'),
+  ('franklin_gothic', 'Franklin Gothic Medium'),
+  ('candara', 'Candara'),
+  ('corbel', 'Corbel'),
+  ('constantia', 'Constantia'),
+  ('consolas', 'Consolas'),
+  ('courier', 'Courier New'),
+  ('segoe', 'Segoe UI'),
+  ('impact', 'Impact'),
+];
+
+const _fontColors = <(String, String)>[
+  ('#192B45', 'Тёмный'),
+  ('#000000', 'Чёрный'),
+  ('#4269EF', 'Синий'),
+  ('#7C4BD2', 'Фиолетовый'),
+  ('#DB5366', 'Розовый'),
+  ('#299178', 'Бирюзовый'),
+  ('#B77925', 'Коричневый'),
+  ('#087E8B', 'Морской'),
+  ('#6B7280', 'Серый'),
+  ('#D1495B', 'Красный'),
+  ('#2A9D8F', 'Зелёный'),
+  ('#E9C46A', 'Золотой'),
+  ('#FFFFFF', 'Белый'),
+  ('#00B0F0', 'Голубой'),
+  ('#00B050', 'Ярко-зелёный'),
+  ('#FFC000', 'Жёлтый'),
+  ('#FF0000', 'Алый'),
+  ('#7030A0', 'Лиловый'),
+];
+
+const _highlightColors = <(String, String)>[
+  ('#FFFF00', 'Жёлтый'),
+  ('#00FF00', 'Зелёный'),
+  ('#00FFFF', 'Бирюзовый'),
+  ('#FF00FF', 'Розовый'),
+  ('#0000FF', 'Синий'),
+  ('#FF0000', 'Красный'),
+  ('#000080', 'Тёмно-синий'),
+  ('#008080', 'Морской'),
+  ('#008000', 'Тёмно-зелёный'),
+  ('#800080', 'Лиловый'),
+  ('#800000', 'Бордовый'),
+  ('#808000', 'Оливковый'),
+  ('#808080', 'Серый'),
+  ('#C0C0C0', 'Серебристый'),
+  ('#FFFFFF', 'Белый'),
+  ('#000000', 'Чёрный'),
+];
 
 class NoteEditor extends StatefulWidget {
   const NoteEditor({
@@ -37,10 +101,35 @@ class NoteEditor extends StatefulWidget {
 class _EditableBlock {
   _EditableBlock(NoteBlock block)
     : type = block.type,
+      alignment = block.alignment,
+      lineSpacing = block.lineSpacing,
+      spaceBefore = block.spaceBefore,
+      spaceAfter = block.spaceAfter,
+      indentLeft = block.indentLeft,
+      indentRight = block.indentRight,
+      firstLineIndent = block.firstLineIndent,
+      bullet = block.bullet,
+      numbered = block.numbered,
       controller = NoteTextController(block.spans);
   String type;
+  String alignment;
   final NoteTextController controller;
-  NoteBlock get value => NoteBlock(type: type, spans: controller.spans);
+  double lineSpacing = 1.0, spaceBefore = 0, spaceAfter = 0;
+  double indentLeft = 0, indentRight = 0, firstLineIndent = 0;
+  bool bullet = false, numbered = false;
+  NoteBlock get value => NoteBlock(
+    type: type,
+    alignment: alignment,
+    spans: controller.spans,
+    lineSpacing: lineSpacing,
+    spaceBefore: spaceBefore,
+    spaceAfter: spaceAfter,
+    indentLeft: indentLeft,
+    indentRight: indentRight,
+    firstLineIndent: firstLineIndent,
+    bullet: bullet,
+    numbered: numbered,
+  );
   void dispose() => controller.dispose();
 }
 
@@ -53,14 +142,6 @@ class _NoteEditorState extends State<NoteEditor> {
   bool _dirty = false;
   String? _error;
   final Map<int, String> _createdTaskTitles = {};
-  final _colors = const [
-    '#192B45',
-    '#4269EF',
-    '#7C4BD2',
-    '#DB5366',
-    '#299178',
-    '#B77925',
-  ];
 
   @override
   void initState() {
@@ -74,7 +155,15 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   void _append(NoteBlock block) {
-    final item = _EditableBlock(block);
+    final item = _EditableBlock(block)
+      ..lineSpacing = block.lineSpacing
+      ..spaceBefore = block.spaceBefore
+      ..spaceAfter = block.spaceAfter
+      ..indentLeft = block.indentLeft
+      ..indentRight = block.indentRight
+      ..firstLineIndent = block.firstLineIndent
+      ..bullet = block.bullet
+      ..numbered = block.numbered;
     _blocks.add(item);
   }
 
@@ -324,101 +413,343 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   Widget _toolbar() {
-    final style = _blocks[_active].controller.currentStyle;
-    return Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: 5,
-      runSpacing: 8,
+    final block = _blocks[_active];
+    final style = block.controller.currentStyle;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DropdownButton<String>(
-          value: style.fontFamily,
-          items: const [
-            DropdownMenuItem(value: 'sans', child: Text('Обычный')),
-            DropdownMenuItem(value: 'serif', child: Text('С засечками')),
-            DropdownMenuItem(value: 'mono', child: Text('Моноширинный')),
-          ],
-          onChanged: (value) {
-            if (value != null)
-              _format((span) => span.copyWith(fontFamily: value));
-          },
-        ),
-        const SizedBox(width: 4),
-        DropdownButton<int>(
-          value:
-              [
-                8,
-                10,
-                12,
-                14,
-                16,
-                18,
-                20,
-                24,
-                28,
-                32,
-                36,
-                48,
-              ].contains(style.fontSize)
-              ? style.fontSize
-              : 14,
-          items: [
-            for (final size in [8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48])
-              DropdownMenuItem(value: size, child: Text('$size')),
-          ],
-          onChanged: (value) {
-            if (value != null)
-              _format((span) => span.copyWith(fontSize: value));
-          },
-        ),
-        IconButton(
-          tooltip: 'Жирный',
-          isSelected: style.bold,
-          onPressed: () => _format((span) => span.copyWith(bold: !style.bold)),
-          icon: const Icon(Icons.format_bold),
-        ),
-        IconButton(
-          tooltip: 'Курсив',
-          isSelected: style.italic,
-          onPressed: () =>
-              _format((span) => span.copyWith(italic: !style.italic)),
-          icon: const Icon(Icons.format_italic),
-        ),
-        IconButton(
-          tooltip: 'Подчёркнутый',
-          isSelected: style.underline,
-          onPressed: () =>
-              _format((span) => span.copyWith(underline: !style.underline)),
-          icon: const Icon(Icons.format_underline),
-        ),
-        PopupMenuButton<String>(
-          tooltip: 'Цвет текста',
-          icon: const Icon(Icons.format_color_text),
-          onSelected: (value) => _format(
-            (span) => value.isEmpty
-                ? span.copyWith(clearColor: true)
-                : span.copyWith(color: value),
-          ),
-          itemBuilder: (_) => [
-            const PopupMenuItem(value: '', child: Text('Цвет по умолчанию')),
-            for (final color in _colors)
-              PopupMenuItem(
-                value: color,
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 8,
-                      backgroundColor: Color(
-                        int.parse(color.substring(1), radix: 16) | 0xFF000000,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(color),
-                  ],
-                ),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            DropdownButton<String>(
+              value: switch (style.fontFamily) {
+                'sans' => 'segoe',
+                'serif' => 'times',
+                'mono' => 'consolas',
+                _ => style.fontFamily,
+              },
+              items: [
+                for (final font in _fonts)
+                  DropdownMenuItem(value: font.$1, child: Text(font.$2)),
+              ],
+              onChanged: (v) {
+                if (v != null) _format((s) => s.copyWith(fontFamily: v));
+              },
+            ),
+            DropdownButton<int>(
+              value:
+                  [
+                    8,
+                    9,
+                    10,
+                    11,
+                    12,
+                    14,
+                    16,
+                    18,
+                    20,
+                    22,
+                    24,
+                    26,
+                    28,
+                    36,
+                    48,
+                    72,
+                  ].contains(style.fontSize)
+                  ? style.fontSize
+                  : 14,
+              items: [
+                for (final n in [
+                  8,
+                  9,
+                  10,
+                  11,
+                  12,
+                  14,
+                  16,
+                  18,
+                  20,
+                  22,
+                  24,
+                  26,
+                  28,
+                  36,
+                  48,
+                  72,
+                ])
+                  DropdownMenuItem(value: n, child: Text('$n')),
+              ],
+              onChanged: (v) {
+                if (v != null) _format((s) => s.copyWith(fontSize: v));
+              },
+            ),
+            IconButton(
+              tooltip: 'Увеличить размер',
+              onPressed: () => _format(
+                (s) => s.copyWith(fontSize: (s.fontSize + 2).clamp(8, 72)),
               ),
+              icon: const Icon(Icons.add),
+            ),
+            IconButton(
+              tooltip: 'Уменьшить размер',
+              onPressed: () => _format(
+                (s) => s.copyWith(fontSize: (s.fontSize - 2).clamp(8, 72)),
+              ),
+              icon: const Icon(Icons.remove),
+            ),
+            IconButton(
+              tooltip: 'Регистр',
+              onPressed: () => _format((s) => s.copyWith(allCaps: !s.allCaps)),
+              icon: const Icon(Icons.text_fields),
+            ),
+            IconButton(
+              tooltip: 'Очистить форматирование',
+              onPressed: () => _format((s) => NoteSpan(text: s.text)),
+              icon: const Icon(Icons.format_clear),
+            ),
+            IconButton(
+              tooltip: 'Жирный',
+              isSelected: style.bold,
+              onPressed: () => _format((s) => s.copyWith(bold: !s.bold)),
+              icon: const Icon(Icons.format_bold),
+            ),
+            IconButton(
+              tooltip: 'Курсив',
+              isSelected: style.italic,
+              onPressed: () => _format((s) => s.copyWith(italic: !s.italic)),
+              icon: const Icon(Icons.format_italic),
+            ),
+            IconButton(
+              tooltip: 'Подчёркнутый',
+              isSelected: style.underline,
+              onPressed: () =>
+                  _format((s) => s.copyWith(underline: !s.underline)),
+              icon: const Icon(Icons.format_underlined),
+            ),
+            IconButton(
+              tooltip: 'Зачёркнутый',
+              isSelected: style.strike,
+              onPressed: () => _format((s) => s.copyWith(strike: !s.strike)),
+              icon: const Icon(Icons.strikethrough_s),
+            ),
+            IconButton(
+              tooltip: 'Надстрочный',
+              isSelected: style.superscript,
+              onPressed: () => _format(
+                (s) =>
+                    s.copyWith(superscript: !s.superscript, subscript: false),
+              ),
+              icon: const Icon(Icons.superscript),
+            ),
+            IconButton(
+              tooltip: 'Подстрочный',
+              isSelected: style.subscript,
+              onPressed: () => _format(
+                (s) => s.copyWith(subscript: !s.subscript, superscript: false),
+              ),
+              icon: const Icon(Icons.subscript),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Цвет шрифта',
+              icon: const Icon(Icons.format_color_text),
+              itemBuilder: (menuContext) => [
+                const PopupMenuItem(value: '', child: Text('Авто')),
+                PopupMenuItem(
+                  enabled: false,
+                  padding: const EdgeInsets.all(8),
+                  child: _colorGrid(menuContext, _fontColors),
+                ),
+              ],
+              onSelected: (value) => _format(
+                (span) => value.isEmpty
+                    ? span.copyWith(clearColor: true)
+                    : span.copyWith(color: value),
+              ),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Цвет выделения',
+              icon: const Icon(Icons.highlight),
+              itemBuilder: (menuContext) => [
+                const PopupMenuItem(value: '', child: Text('Нет цвета')),
+                PopupMenuItem(
+                  enabled: false,
+                  padding: const EdgeInsets.all(8),
+                  child: _colorGrid(menuContext, _highlightColors),
+                ),
+              ],
+              onSelected: (value) => _format(
+                (span) => value.isEmpty
+                    ? span.copyWith(clearHighlight: true)
+                    : span.copyWith(highlight: value),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Маркированный список',
+              isSelected: block.bullet,
+              onPressed: () => setState(() {
+                block.bullet = !block.bullet;
+                block.numbered = false;
+                _dirty = true;
+              }),
+              icon: const Icon(Icons.format_list_bulleted),
+            ),
+            IconButton(
+              tooltip: 'Нумерованный список',
+              isSelected: block.numbered,
+              onPressed: () => setState(() {
+                block.numbered = !block.numbered;
+                block.bullet = false;
+                _dirty = true;
+              }),
+              icon: const Icon(Icons.format_list_numbered),
+            ),
+            IconButton(
+              tooltip: 'По левому краю',
+              isSelected: block.alignment == 'left',
+              onPressed: () => _setParagraph(block, alignment: 'left'),
+              icon: const Icon(Icons.format_align_left),
+            ),
+            IconButton(
+              tooltip: 'По центру',
+              isSelected: block.alignment == 'center',
+              onPressed: () => _setParagraph(block, alignment: 'center'),
+              icon: const Icon(Icons.format_align_center),
+            ),
+            IconButton(
+              tooltip: 'По правому краю',
+              isSelected: block.alignment == 'right',
+              onPressed: () => _setParagraph(block, alignment: 'right'),
+              icon: const Icon(Icons.format_align_right),
+            ),
+            IconButton(
+              tooltip: 'По ширине',
+              isSelected: block.alignment == 'justify',
+              onPressed: () => _setParagraph(block, alignment: 'justify'),
+              icon: const Icon(Icons.format_align_justify),
+            ),
+            PopupMenuButton<double>(
+              tooltip: 'Межстрочный интервал',
+              icon: const Icon(Icons.format_line_spacing),
+              itemBuilder: (_) => [
+                for (final n in [1.0, 1.15, 1.5, 2.0, 2.5, 3.0])
+                  PopupMenuItem(
+                    value: n,
+                    child: Text('${n.toStringAsFixed(n == 1 ? 1 : 2)}'),
+                  ),
+              ],
+              onSelected: (v) => _setParagraph(block, lineSpacing: v),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Интервалы до и после абзаца',
+              icon: const Icon(Icons.height),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: '0', child: Text('Без интервала')),
+                PopupMenuItem(
+                  value: '8',
+                  child: Text('Добавить интервал после'),
+                ),
+                PopupMenuItem(
+                  value: '16',
+                  child: Text('Большой интервал после'),
+                ),
+              ],
+              onSelected: (v) =>
+                  _setParagraph(block, spaceAfter: double.parse(v)),
+            ),
+            PopupMenuButton<String>(
+              tooltip: 'Отступы и списки',
+              icon: const Icon(Icons.format_indent_increase),
+              itemBuilder: (_) => const [
+                PopupMenuItem(
+                  value: 'left+',
+                  child: Text('Увеличить отступ слева'),
+                ),
+                PopupMenuItem(
+                  value: 'left-',
+                  child: Text('Уменьшить отступ слева'),
+                ),
+                PopupMenuItem(value: 'first', child: Text('Красная строка')),
+                PopupMenuItem(value: 'none', child: Text('Сбросить отступы')),
+              ],
+              onSelected: (v) => setState(() {
+                if (v == 'left+')
+                  block.indentLeft = (block.indentLeft + 24).clamp(0, 120);
+                if (v == 'left-')
+                  block.indentLeft = (block.indentLeft - 24).clamp(0, 120);
+                if (v == 'first') block.firstLineIndent = 24;
+                if (v == 'none') {
+                  block.indentLeft = 0;
+                  block.indentRight = 0;
+                  block.firstLineIndent = 0;
+                }
+                _dirty = true;
+              }),
+            ),
           ],
         ),
       ],
+    );
+  }
+
+  void _setParagraph(
+    _EditableBlock block, {
+    String? alignment,
+    double? lineSpacing,
+    double? spaceAfter,
+  }) {
+    setState(() {
+      if (alignment != null) block.alignment = alignment;
+      if (lineSpacing != null) block.lineSpacing = lineSpacing;
+      if (spaceAfter != null) block.spaceAfter = spaceAfter;
+      _dirty = true;
+    });
+  }
+
+  Widget _colorGrid(BuildContext menuContext, List<(String, String)> colors) {
+    return SizedBox(
+      width: 300,
+      child: Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [
+          for (final (hex, name) in colors)
+            SizedBox(
+              width: 71,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => Navigator.pop(menuContext, hex),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: Color(
+                            int.parse(hex.substring(1), radix: 16) | 0xFF000000,
+                          ),
+                          border: Border.all(color: const Color(0xFF8A96A9)),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 10),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -451,33 +782,61 @@ class _NoteEditorState extends State<NoteEditor> {
             ],
           ),
           Expanded(
-            child: TextField(
-              controller: block.controller,
-              keyboardType: TextInputType.multiline,
-              maxLines: null,
-              onTap: () => setState(() => _active = index),
-              onChanged: (_) => setState(() {
-                _active = index;
-                _dirty = true;
-              }),
-              style: TextStyle(
-                color: const Color(0xFF192B45),
-                fontSize: block.type == 'heading' ? 20 : 14,
-                height: 1.5,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                block.indentLeft + block.firstLineIndent,
+                block.spaceBefore,
+                block.indentRight,
+                block.spaceAfter,
               ),
-              decoration: InputDecoration(
-                hintText: index == 0 ? 'Начните писать…' : 'Продолжение…',
-                prefixText: block.type == 'bullet'
-                    ? '•  '
-                    : block.type == 'numbered'
-                    ? '${index + 1}.  '
-                    : null,
-                fillColor: index == _active
-                    ? const Color(0xFFF7F9FF)
-                    : Colors.white,
-                border: InputBorder.none,
-                enabledBorder: InputBorder.none,
-                focusedBorder: InputBorder.none,
+              child: TextField(
+                controller: block.controller,
+                keyboardType: TextInputType.multiline,
+                maxLines: null,
+                onTap: () => setState(() => _active = index),
+                onChanged: (_) => setState(() {
+                  _active = index;
+                  _dirty = true;
+                }),
+                textAlign: switch (block.alignment) {
+                  'justify' => TextAlign.justify,
+                  'center' => TextAlign.center,
+                  'right' => TextAlign.right,
+                  _ => TextAlign.left,
+                },
+                style: TextStyle(
+                  color: const Color(0xFF192B45),
+                  fontSize: block.type == 'heading' ? 20 : 14,
+                  height: block.lineSpacing,
+                  letterSpacing: 0,
+                ),
+                decoration: InputDecoration(
+                  hintText: index == 0 ? 'Текст абзаца:' : 'Следующий абзац:',
+                  prefixText: block.bullet
+                      ? '•  '
+                      : block.numbered
+                      ? '${index + 1}.  '
+                      : null,
+                  filled: true,
+                  fillColor: index == _active
+                      ? const Color(0xFFF7F9FF)
+                      : Colors.white,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFD7E0EA)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Color(0xFFD7E0EA)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(
+                      color: Color(0xFF4269EF),
+                      width: 2,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -586,165 +945,171 @@ class _NoteEditorState extends State<NoteEditor> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_dirty,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && !_busy) _close();
-    },
-    child: Scaffold(
-      appBar: AppBar(
-        title: Text(_note == null ? 'Новая заметка' : 'Редактор заметки'),
-        leading: IconButton(
-          onPressed: _busy ? null : _close,
-          icon: const Icon(Icons.arrow_back),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: _busy
-                ? null
-                : () async {
-                    await _save();
-                  },
-            icon: const Icon(Icons.save_outlined),
-            label: const Text('Сохранить'),
+  Widget build(BuildContext context) => Theme(
+    data: AppTheme.light,
+    child: PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_busy) _close();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(_note == null ? 'Новая заметка' : 'Редактор заметки'),
+          leading: IconButton(
+            onPressed: _busy ? null : _close,
+            icon: const Icon(Icons.arrow_back),
           ),
-          const SizedBox(width: 16),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (_busy) const LinearProgressIndicator(minHeight: 2),
-          if (_error != null)
-            MaterialBanner(
-              content: Text(_error!, style: const TextStyle(color: Colors.red)),
-              actions: [
-                TextButton(
-                  onPressed: () => setState(() => _error = null),
-                  child: const Text('Закрыть'),
-                ),
-              ],
+          actions: [
+            TextButton.icon(
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      await _save();
+                    },
+              icon: const Icon(Icons.save_outlined),
+              label: const Text('Сохранить'),
             ),
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
-              children: [
-                Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 850),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        TextField(
-                          controller: _title,
-                          onChanged: (_) => setState(() => _dirty = true),
-                          maxLength: 200,
-                          style: const TextStyle(
-                            fontSize: 30,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF192B45),
-                          ),
-                          decoration: const InputDecoration(
-                            hintText: 'Название заметки',
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            fillColor: Colors.transparent,
-                          ),
-                        ),
-                        const Text(
-                          'Выделите текст для форматирования. Без выделения формат применяется к следующему вводу.',
-                          style: TextStyle(color: _muted),
-                        ),
-                        const SizedBox(height: 10),
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 4,
+            const SizedBox(width: 16),
+          ],
+        ),
+        body: Column(
+          children: [
+            if (_busy) const LinearProgressIndicator(minHeight: 2),
+            if (_error != null)
+              MaterialBanner(
+                content: Text(
+                  _error!,
+                  style: const TextStyle(color: Colors.red),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => setState(() => _error = null),
+                    child: const Text('Закрыть'),
+                  ),
+                ],
+              ),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+                children: [
+                  Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 850),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            controller: _title,
+                            onChanged: (_) => setState(() => _dirty = true),
+                            maxLength: 200,
+                            style: const TextStyle(
+                              fontSize: 30,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF192B45),
                             ),
-                            child: _toolbar(),
+                            decoration: const InputDecoration(
+                              hintText: 'Название заметки',
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              fillColor: Colors.white,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 18),
-                        for (var index = 0; index < _blocks.length; index++)
-                          _blockEditor(index),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: TextButton.icon(
-                            onPressed: () => setState(() {
-                              _append(const NoteBlock());
-                              _active = _blocks.length - 1;
-                              _dirty = true;
-                            }),
-                            icon: const Icon(Icons.add),
-                            label: const Text('Добавить блок'),
+                          const Text(
+                            'Выделите текст для форматирования. Без выделения формат применяется к следующему вводу.',
+                            style: TextStyle(color: _muted),
                           ),
-                        ),
-                        const SizedBox(height: 24),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _attach,
-                              icon: const Icon(Icons.attach_file),
-                              label: const Text('Прикрепить фото или аудио'),
+                          const SizedBox(height: 10),
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 4,
+                              ),
+                              child: _toolbar(),
                             ),
-                            OutlinedButton.icon(
-                              onPressed: _busy ? null : _linkTask,
-                              icon: const Icon(Icons.link),
-                              label: const Text('Связать с задачей'),
-                            ),
-                            FilledButton.icon(
-                              onPressed: _busy ? null : _createTask,
-                              icon: const Icon(Icons.add_task),
-                              label: const Text('Сделать задачей'),
-                            ),
-                          ],
-                        ),
-                        if ((_note?.taskIds ?? const <int>[]).isNotEmpty) ...[
+                          ),
                           const SizedBox(height: 18),
-                          Text(
-                            'Связанные задачи',
-                            style: Theme.of(context).textTheme.titleMedium,
+                          for (var index = 0; index < _blocks.length; index++)
+                            _blockEditor(index),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: () => setState(() {
+                                _append(const NoteBlock());
+                                _active = _blocks.length - 1;
+                                _dirty = true;
+                              }),
+                              icon: const Icon(Icons.add),
+                              label: const Text('Добавить блок'),
+                            ),
                           ),
+                          const SizedBox(height: 24),
                           Wrap(
-                            spacing: 8,
+                            spacing: 10,
+                            runSpacing: 8,
                             children: [
-                              for (final id in _note!.taskIds)
-                                InputChip(
-                                  label: Text(
-                                    widget.tasks
-                                            .where((task) => task.id == id)
-                                            .map((task) => task.title)
-                                            .firstOrNull ??
-                                        _createdTaskTitles[id] ??
-                                        'Задача #$id',
-                                  ),
-                                  onDeleted: _busy
-                                      ? null
-                                      : () async {
-                                          final note = _note!;
-                                          await _run(() async {
-                                            final updated = await widget.api
-                                                .unlinkNoteTask(note.id, id);
-                                            if (mounted)
-                                              setState(() => _note = updated);
-                                          });
-                                        },
-                                ),
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _attach,
+                                icon: const Icon(Icons.attach_file),
+                                label: const Text('Прикрепить фото или аудио'),
+                              ),
+                              OutlinedButton.icon(
+                                onPressed: _busy ? null : _linkTask,
+                                icon: const Icon(Icons.link),
+                                label: const Text('Связать с задачей'),
+                              ),
+                              FilledButton.icon(
+                                onPressed: _busy ? null : _createTask,
+                                icon: const Icon(Icons.add_task),
+                                label: const Text('Сделать задачей'),
+                              ),
                             ],
                           ),
+                          if ((_note?.taskIds ?? const <int>[]).isNotEmpty) ...[
+                            const SizedBox(height: 18),
+                            Text(
+                              'Связанные задачи',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final id in _note!.taskIds)
+                                  InputChip(
+                                    label: Text(
+                                      widget.tasks
+                                              .where((task) => task.id == id)
+                                              .map((task) => task.title)
+                                              .firstOrNull ??
+                                          _createdTaskTitles[id] ??
+                                          'Задача #$id',
+                                    ),
+                                    onDeleted: _busy
+                                        ? null
+                                        : () async {
+                                            final note = _note!;
+                                            await _run(() async {
+                                              final updated = await widget.api
+                                                  .unlinkNoteTask(note.id, id);
+                                              if (mounted)
+                                                setState(() => _note = updated);
+                                            });
+                                          },
+                                  ),
+                              ],
+                            ),
+                          ],
+                          _attachments(),
                         ],
-                        _attachments(),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

@@ -4,10 +4,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../features/tasks/task.dart';
+import '../features/tasks/checklist_item.dart';
 import '../features/tasks/calendar_month.dart';
+import '../features/tasks/timeline_period.dart';
 import '../features/projects/project.dart';
 import '../features/notes/note.dart';
 import '../features/schedule/schedule_entry.dart';
+import '../features/schedule/calendar_import_models.dart';
 
 // Для Windows адрес по умолчанию указывает на FastAPI на этом же компьютере.
 // Для Android адрес можно переопределить через --dart-define=API_BASE_URL=...
@@ -34,6 +37,45 @@ class ApiClient {
   final Uri _baseUrl;
   static const _timeout = Duration(seconds: 10);
 
+  Future<List<ChecklistItem>> getChecklist(int taskId) async {
+    final response = await _send(_client.get(_uri('/tasks/$taskId/checklist')));
+    final data = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return data
+        .map((item) => ChecklistItem.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<ChecklistItem> addChecklistItem(int taskId, String text) async {
+    final response = await _send(_client.post(
+      _uri('/tasks/$taskId/checklist'),
+      headers: {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({'text': text}),
+    ));
+    return ChecklistItem.fromJson(
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  }
+
+  Future<ChecklistItem> updateChecklistItem(
+    int taskId,
+    int itemId, {
+    String? text,
+    bool? isDone,
+  }) async {
+    final response = await _send(_client.patch(
+      _uri('/tasks/$taskId/checklist/$itemId'),
+      headers: {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({if (text != null) 'text': text, if (isDone != null) 'is_done': isDone}),
+    ));
+    return ChecklistItem.fromJson(
+      jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+    );
+  }
+
+  Future<void> deleteChecklistItem(int taskId, int itemId) async {
+    await _send(_client.delete(_uri('/tasks/$taskId/checklist/$itemId')));
+  }
+
   Uri _uri(String path) => _baseUrl.resolve(path);
 
   Future<http.Response> _send(Future<http.Response> request) async {
@@ -50,6 +92,15 @@ class ApiClient {
       );
     }
     if (response.statusCode >= 400) {
+      try {
+        final body = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+        final detail = body['detail'];
+        if (detail is String && detail.isNotEmpty) throw ApiException(detail);
+      } on FormatException {
+        // Keep the status code if the response has no JSON error details.
+      } on TypeError {
+        // The server did not return an object with a readable detail.
+      }
       throw ApiException('Ошибка сервера: ${response.statusCode}');
     }
     return response;
@@ -134,6 +185,33 @@ class ApiClient {
     }
   }
 
+  Future<TimelinePeriod> getTimeline({
+    required String start,
+    required String end,
+    int? projectId,
+    bool includeSchedule = false,
+  }) async {
+    final response = await _send(
+      _client.get(
+        _uri('/tasks/timeline').replace(
+          queryParameters: {
+            'start': start,
+            'end': end,
+            if (projectId != null) 'project_id': '$projectId',
+            if (includeSchedule) 'include_schedule': 'true',
+          },
+        ),
+      ),
+    );
+    try {
+      return TimelinePeriod.fromJson(
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>,
+      );
+    } catch (_) {
+      throw const ApiException('Сервер вернул неверный таймлайн.');
+    }
+  }
+
   Future<List<ScheduleEntry>> getSchedule({int? projectId}) async {
     final uri = _uri('/schedule');
     final response = await _send(
@@ -149,6 +227,60 @@ class ApiClient {
           .toList();
     } catch (_) {
       throw const ApiException('Сервер вернул неверный список расписания.');
+    }
+  }
+
+  Future<List<int>> exportCalendar({
+    String kind = 'all',
+    int? projectId,
+    bool withoutProject = false,
+  }) async {
+    final response = await _send(_client.get(
+      _uri('/calendar/export').replace(queryParameters: {
+        'kind': kind,
+        if (projectId != null) 'project_id': '$projectId',
+        if (withoutProject) 'without_project': 'true',
+      }),
+    ));
+    return response.bodyBytes;
+  }
+
+  Future<List<CalendarImportItem>> previewCalendarImport(List<int> bytes) async {
+    final response = await _send(_client.post(
+      _uri('/calendar/import/preview'),
+      headers: {'Content-Type': 'text/calendar; charset=utf-8'},
+      body: bytes,
+    ));
+    try {
+      final data = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      return (data['items'] as List<dynamic>)
+          .map((item) => CalendarImportItem.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      throw const ApiException('Сервер вернул неверный предварительный просмотр ICS.');
+    }
+  }
+
+  Future<Map<String, int>> importCalendar(
+    String source,
+    Map<String, String> selections,
+  ) async {
+    final response = await _send(_client.post(
+      _uri('/calendar/import'),
+      headers: {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({
+        'source': source,
+        'items': [
+          for (final entry in selections.entries)
+            {'uid': entry.key, 'kind': entry.value},
+        ],
+      }),
+    ));
+    try {
+      return (jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>)
+          .map((key, value) => MapEntry(key, value as int));
+    } catch (_) {
+      throw const ApiException('Сервер вернул неверный результат импорта.');
     }
   }
 
@@ -205,6 +337,8 @@ class ApiClient {
     String? status,
     String? startDate,
     String? deadline,
+    String? startTime,
+    String? endTime,
     String? priority,
     bool? urgent,
     String? moscow,
@@ -221,6 +355,8 @@ class ApiClient {
           if (status != null) 'status': status,
           if (startDate != null) 'start_date': startDate,
           if (deadline != null) 'deadline': deadline,
+          if (startTime != null) 'start_time': startTime,
+          if (endTime != null) 'end_time': endTime,
           if (priority != null) 'priority': priority,
           if (urgent != null) 'urgent': urgent,
           if (moscow != null) 'moscow': moscow,
@@ -229,6 +365,32 @@ class ApiClient {
       ),
     );
     return _taskFromResponse(response);
+  }
+
+  Future<List<Task>> createTaskBatch(
+    List<String> titles, {
+    int? projectId,
+  }) async {
+    final response = await _send(
+      _client.post(
+        _uri('/tasks/batch'),
+        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        body: jsonEncode({
+          'tasks': [
+            for (final title in titles)
+              {'title': title, 'project_id': projectId},
+          ],
+        }),
+      ),
+    );
+    try {
+      final data = jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+      return data
+          .map((item) => Task.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      throw const ApiException('Сервер вернул неверный список задач.');
+    }
   }
 
   Future<Task> updateStatus(int id, String status) async {
@@ -251,6 +413,9 @@ class ApiClient {
     String? startDate,
     String? deadline,
     bool updateDeadline = false,
+    String? startTime,
+    String? endTime,
+    bool updateTime = false,
     String? priority,
     bool? urgent,
     bool updateUrgent = false,
@@ -269,6 +434,8 @@ class ApiClient {
           if (status != null) 'status': status,
           if (startDate != null) 'start_date': startDate,
           if (updateDeadline) 'deadline': deadline,
+          if (updateTime) 'start_time': startTime,
+          if (updateTime) 'end_time': endTime,
           if (priority != null) 'priority': priority,
           if (updateUrgent) 'urgent': urgent,
           if (updateMoscow) 'moscow': moscow,
@@ -281,6 +448,25 @@ class ApiClient {
 
   Future<void> deleteTask(int id) async {
     await _send(_client.delete(_uri('/tasks/$id')));
+  }
+
+  Future<List<Task>> getTrashTasks() async {
+    final response = await _send(_client.get(_uri('/tasks/trash')));
+    try {
+      return (jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>)
+          .map((item) => Task.fromJson(item as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      throw const ApiException('Сервер вернул неверный список корзины.');
+    }
+  }
+
+  Future<void> restoreTask(int id) async {
+    await _send(_client.post(_uri('/tasks/$id/restore')));
+  }
+
+  Future<void> deleteTaskPermanently(int id) async {
+    await _send(_client.delete(_uri('/tasks/$id/permanent')));
   }
 
   Future<Task> setMoscow(int id, String? category) async {

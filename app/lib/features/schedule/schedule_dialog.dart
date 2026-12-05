@@ -25,11 +25,12 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   final _formKey = GlobalKey<FormState>();
   final _title = TextEditingController();
   final _description = TextEditingController();
+  final _interval = TextEditingController(text: '1');
   late DateTime _firstDate;
   DateTime? _endsOn;
   late TimeOfDay _startTime;
   late TimeOfDay _endTime;
-  late int _repeat;
+  late String _repeatUnit;
   int? _projectId;
   String? _dateError;
 
@@ -49,7 +50,9 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
       const TimeOfDay(hour: 10, minute: 0),
     );
     _endTime = _parseTime(entry?.endTime, const TimeOfDay(hour: 11, minute: 0));
-    _repeat = entry?.repeatEveryWeeks ?? 1;
+    _repeatUnit = entry?.repeatUnit ??
+        (entry?.repeatEveryWeeks == 0 ? 'once' : 'week');
+    _interval.text = '${entry?.repeatUnit != null ? entry!.repeatInterval : (entry?.repeatEveryWeeks ?? 1).clamp(1, 365)}';
     _projectId = entry?.projectId ?? widget.projectId;
   }
 
@@ -65,6 +68,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   void dispose() {
     _title.dispose();
     _description.dispose();
+    _interval.dispose();
     super.dispose();
   }
 
@@ -125,6 +129,11 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
+    final repeatInterval = _repeatUnit == 'once' ? 1 : int.tryParse(_interval.text);
+    if (repeatInterval == null || repeatInterval < 1 || repeatInterval > 365) {
+      setState(() => _dateError = 'Интервал повтора должен быть от 1 до 365');
+      return;
+    }
     if (_endsOn != null && _endsOn!.isBefore(_firstDate)) {
       setState(() => _dateError = 'Конец серии раньше первого занятия');
       return;
@@ -141,10 +150,12 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
         description: _description.text.trim(),
         projectId: _projectId,
         firstDate: _date(_firstDate),
-        endsOn: _repeat == 0 || _endsOn == null ? null : _date(_endsOn!),
+        endsOn: _repeatUnit == 'once' || _endsOn == null ? null : _date(_endsOn!),
         startTime: _time(_startTime),
         endTime: _time(_endTime),
-        repeatEveryWeeks: _repeat,
+        repeatEveryWeeks: _repeatUnit == 'week' && repeatInterval <= 2 ? repeatInterval : 0,
+        repeatUnit: _repeatUnit,
+        repeatInterval: repeatInterval,
       ),
     );
   }
@@ -222,17 +233,30 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
               ],
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<int>(
-              initialValue: _repeat,
+            DropdownButtonFormField<String>(
+              initialValue: _repeatUnit,
               decoration: const InputDecoration(labelText: 'Повторять'),
               items: const [
-                DropdownMenuItem(value: 0, child: Text('Один раз')),
-                DropdownMenuItem(value: 1, child: Text('Каждую неделю')),
-                DropdownMenuItem(value: 2, child: Text('Раз в две недели')),
+                DropdownMenuItem(value: 'once', child: Text('Один раз')),
+                DropdownMenuItem(value: 'day', child: Text('Каждые N дней')),
+                DropdownMenuItem(value: 'week', child: Text('Каждые N недель')),
+                DropdownMenuItem(value: 'month', child: Text('Каждые N месяцев')),
+                DropdownMenuItem(value: 'year', child: Text('Каждые N лет')),
               ],
-              onChanged: (value) => setState(() => _repeat = value ?? _repeat),
+              onChanged: (value) => setState(() => _repeatUnit = value ?? _repeatUnit),
             ),
-            if (_repeat != 0) ...[
+            if (_repeatUnit != 'once') ...[
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _interval,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Интервал N (от 1 до 365)'),
+                validator: (value) {
+                  final number = int.tryParse(value ?? '');
+                  return number == null || number < 1 || number > 365
+                      ? 'Введите число от 1 до 365' : null;
+                },
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -259,7 +283,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                 ],
               ),
             ],
-            if (_repeat == 2)
+            if (_repeatUnit == 'week' && _interval.text == '2')
               const Padding(
                 padding: EdgeInsets.only(top: 10),
                 child: Text(

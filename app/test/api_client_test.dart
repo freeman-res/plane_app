@@ -7,6 +7,46 @@ import 'package:worknotes/core/api_client.dart';
 
 void main() {
   test(
+    'корзина читает задачи, восстанавливает и удаляет окончательно',
+    () async {
+      final requests = <String>[];
+      final api = ApiClient(
+        client: MockClient((request) async {
+          requests.add('${request.method} ${request.url.path}');
+          if (request.method == 'GET') {
+            return http.Response.bytes(
+              utf8.encode(
+                jsonEncode([
+                  {
+                    'id': 5,
+                    'title': 'Готовая',
+                    'description': '',
+                    'status': 'done',
+                    'tags': ['Учёба'],
+                    'deleted_at': '2026-11-25T10:00:00+00:00',
+                  },
+                ]),
+              ),
+              200,
+            );
+          }
+          return http.Response('', request.method == 'POST' ? 200 : 204);
+        }),
+      );
+      final trashed = await api.getTrashTasks();
+      expect(trashed.single.deletedAt, '2026-11-25T10:00:00+00:00');
+      expect(trashed.single.tags, ['Учёба']);
+      await api.restoreTask(5);
+      await api.deleteTaskPermanently(5);
+      expect(requests, [
+        'GET /tasks/trash',
+        'POST /tasks/5/restore',
+        'DELETE /tasks/5/permanent',
+      ]);
+      api.close();
+    },
+  );
+  test(
     'создание, чтение, смена статуса и удаление используют API задач',
     () async {
       final requests = <String>[];

@@ -13,7 +13,10 @@ def _get(conn: sqlite3.Connection, note_id: int) -> Note | None:
     if row is None:
         return None
     task_ids = [item[0] for item in conn.execute(
-        "SELECT task_id FROM note_tasks WHERE note_id = ? ORDER BY task_id", (note_id,)
+        "SELECT note_tasks.task_id FROM note_tasks "
+        "JOIN tasks ON tasks.id = note_tasks.task_id "
+        "WHERE note_tasks.note_id = ? AND tasks.deleted_at IS NULL "
+        "ORDER BY note_tasks.task_id", (note_id,)
     )]
     attachments = [Attachment(**dict(item)) for item in conn.execute(
         "SELECT id, note_id, filename, media_type, size FROM note_attachments "
@@ -38,7 +41,9 @@ def list_notes(task_id: int | None = None) -> list[Note]:
         else:
             ids = conn.execute(
                 "SELECT notes.id FROM notes JOIN note_tasks ON note_tasks.note_id = notes.id "
-                "WHERE note_tasks.task_id = ? ORDER BY notes.updated_at DESC, notes.id DESC",
+                "JOIN tasks ON tasks.id = note_tasks.task_id "
+                "WHERE note_tasks.task_id = ? AND tasks.deleted_at IS NULL "
+                "ORDER BY notes.updated_at DESC, notes.id DESC",
                 (task_id,),
             )
         return [_get(conn, row[0]) for row in ids.fetchall()]
