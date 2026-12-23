@@ -10,12 +10,14 @@ class ScheduleDialog extends StatefulWidget {
     this.entry,
     this.projectId,
     this.initialDate,
+    this.singleOccurrence = false,
   });
 
   final List<Project> projects;
   final ScheduleEntry? entry;
   final int? projectId;
   final DateTime? initialDate;
+  final bool singleOccurrence;
 
   @override
   State<ScheduleDialog> createState() => _ScheduleDialogState();
@@ -163,7 +165,8 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: Text(widget.entry == null ? 'Новое занятие' : 'Изменить занятие'),
+    title: Text(widget.singleOccurrence ? 'Изменить только это занятие' :
+        widget.entry == null ? 'Новое занятие' : 'Изменить занятие'),
     content: SizedBox(
       width: 430,
       child: Form(
@@ -191,7 +194,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
               ),
             ),
             const SizedBox(height: 10),
-            DropdownButtonFormField<int>(
+            if (!widget.singleOccurrence) DropdownButtonFormField<int>(
               initialValue: _projectId ?? 0,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Проект'),
@@ -210,7 +213,7 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
             OutlinedButton.icon(
               onPressed: () => _chooseDate(end: false),
               icon: const Icon(Icons.event_outlined),
-              label: Text('Первое занятие: ${_displayDate(_firstDate)}'),
+              label: Text(widget.singleOccurrence ? 'Дата ${_displayDate(_firstDate)}' : 'Первое занятие: ${_displayDate(_firstDate)}'),
             ),
             const SizedBox(height: 8),
             Row(
@@ -233,7 +236,8 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
               ],
             ),
             const SizedBox(height: 12),
-            DropdownButtonFormField<String>(
+            if (!widget.singleOccurrence) DropdownButtonFormField<String>(
+              isExpanded: true,
               initialValue: _repeatUnit,
               decoration: const InputDecoration(labelText: 'Повторять'),
               items: const [
@@ -291,11 +295,11 @@ class _ScheduleDialogState extends State<ScheduleDialog> {
                   style: TextStyle(color: Color(0xFF78879C), fontSize: 12),
                 ),
               ),
-            if (widget.entry?.excludedDates.isNotEmpty ?? false)
+            if (widget.entry?.hasExceptions ?? false)
               const Padding(
                 padding: EdgeInsets.only(top: 10),
                 child: Text(
-                  'При изменении первой даты, повтора или конца серии отменённые даты сбросятся.',
+                  'При изменении первой даты, повтора или конца серии отмены и изменения отдельных занятий сбросятся.',
                   style: TextStyle(color: Color(0xFFB77925), fontSize: 12),
                 ),
               ),

@@ -64,7 +64,7 @@ class DayPlanChart extends StatelessWidget {
   static const double _rowHeight = 62;
   static const _weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
   static const _palette = [
-    Color(0xFF4E75E8),
+    Color(0xFF548000),
     Color(0xFF14A88B),
     Color(0xFFAC71DE),
     Color(0xFFE88B49),
@@ -85,6 +85,7 @@ class DayPlanChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final count = dayOffset(firstDay, lastDay) + 1;
     final timed =
         [
@@ -117,8 +118,8 @@ class DayPlanChart extends StatelessWidget {
         height: 195,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: Colors.white,
-          border: Border.all(color: const Color(0xFFE4EAF2)),
+          color: scheme.surface,
+          border: Border.all(color: scheme.outlineVariant),
           borderRadius: BorderRadius.circular(16),
         ),
         child: const Column(
@@ -127,7 +128,7 @@ class DayPlanChart extends StatelessWidget {
             Icon(
               Icons.stacked_line_chart_rounded,
               size: 36,
-              color: Color(0xFF4269EF),
+              color: Color(0xFF719124),
             ),
             SizedBox(height: 10),
             Text(
@@ -146,13 +147,13 @@ class DayPlanChart extends StatelessWidget {
         final chartWidth = dayWidth * count;
         final today = DateTime.now();
         final todayColumn = dayOffset(firstDay, today);
-        const border = Color(0xFFE7ECF4);
+        final border = scheme.outlineVariant;
 
         return ClipRRect(
           borderRadius: BorderRadius.circular(16),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: scheme.surface,
               border: Border.all(color: border),
               borderRadius: BorderRadius.circular(16),
             ),
@@ -199,9 +200,9 @@ class DayPlanChart extends StatelessWidget {
                                             firstDay.day + index,
                                           ).weekday >=
                                           6
-                                      ? const Color(0xFFF8F9FC)
-                                      : Colors.white,
-                                  border: const Border(
+                                      ? scheme.surfaceContainerLow
+                                      : scheme.surface,
+                                  border: Border(
                                     left: BorderSide(color: border),
                                   ),
                                 ),
@@ -213,7 +214,7 @@ class DayPlanChart extends StatelessWidget {
                               left: 0,
                               right: 0,
                               height: 1,
-                              child: const ColoredBox(color: border),
+                              child: ColoredBox(color: border),
                             ),
                           if (todayColumn >= 0 && todayColumn < count)
                             Positioned(
@@ -255,15 +256,15 @@ class DayPlanChart extends StatelessWidget {
             ? const Color(0xFFFFF1F1)
             : date.weekday >= 6
             ? const Color(0xFFEDF1F8)
-            : const Color(0xFFF2F6FC),
-        border: const Border(left: BorderSide(color: Color(0xFFE7ECF4))),
+            : const Color(0xFFF0F7E5),
+        border: Border(left: BorderSide(color: Color(0xFFE7ECF4))),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             _weekdays[date.weekday - 1],
-            style: const TextStyle(fontSize: 10, color: Color(0xFF78879C)),
+            style: const TextStyle(fontSize: 10, color: Color(0xFF536253)),
           ),
           const SizedBox(height: 2),
           Text(
@@ -274,7 +275,7 @@ class DayPlanChart extends StatelessWidget {
               fontWeight: FontWeight.w800,
               color: current
                   ? const Color(0xFFC94957)
-                  : const Color(0xFF192B45),
+                  : const Color(0xFF101710),
             ),
           ),
         ],
@@ -316,7 +317,7 @@ class DayPlanChart extends StatelessWidget {
   ) {
     final offset = dayOffset(firstDay, DateTime.parse(event.date));
     return _bar(
-      barKey: ValueKey('day-plan-lesson-${event.scheduleId}-${event.date}'),
+      barKey: ValueKey('day-plan-lesson-${event.scheduleId}-${event.originalDate ?? event.date}'),
       row: row,
       left: offset * dayWidth,
       width: dayWidth,
@@ -411,7 +412,7 @@ class DayPlanChart extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                             color: done
                                 ? const Color(0xFF7B8BA2)
-                                : const Color(0xFF192B45),
+                                : const Color(0xFF101710),
                           ),
                         ),
                       ),

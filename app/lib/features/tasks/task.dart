@@ -5,6 +5,7 @@ class Task {
     required this.description,
     required this.status,
     this.projectId,
+    this.parentId,
     this.deadline,
     this.startDate,
     this.startTime,
@@ -16,6 +17,8 @@ class Task {
     this.tags = const [],
     this.isOverdue = false,
     this.deletedAt,
+    this.completedAt,
+    this.seriesId,
   });
 
   final int id;
@@ -23,6 +26,7 @@ class Task {
   final String description;
   final String status;
   final int? projectId;
+  final int? parentId;
   final String? deadline;
   final String? startDate;
   final String? startTime;
@@ -38,6 +42,8 @@ class Task {
   final List<String> tags;
   final bool isOverdue;
   final String? deletedAt;
+  final DateTime? completedAt;
+  final String? seriesId;
 
   bool get isDone => status == 'done';
 
@@ -72,6 +78,7 @@ class Task {
       description: json['description'] as String,
       status: json['status'] as String,
       projectId: json['project_id'] as int?,
+      parentId: json['parent_id'] as int?,
       deadline: json['deadline'] as String?,
       startDate: json['start_date'] as String?,
       startTime: json['start_time'] as String?,
@@ -85,6 +92,8 @@ class Task {
           .toList(),
       isOverdue: json['is_overdue'] as bool? ?? false,
       deletedAt: json['deleted_at'] as String?,
+      completedAt: DateTime.tryParse(json['completed_at'] as String? ?? '')?.toLocal(),
+      seriesId: json['series_id'] as String?,
     );
   }
 }

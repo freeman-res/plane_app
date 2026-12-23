@@ -9,6 +9,7 @@ import '../tasks/timeline_period.dart';
 import 'day_plan_chart.dart';
 import 'calendar_import_dialog.dart';
 import 'schedule_dialog.dart';
+import 'occurrence_actions.dart';
 import 'schedule_entry.dart';
 
 class SchedulePage extends StatefulWidget {
@@ -156,7 +157,8 @@ class _SchedulePageState extends State<SchedulePage> {
   void _editOccurrence(ScheduleOccurrence event) {
     for (final entry in _entries) {
       if (entry.id == event.scheduleId) {
-        _edit(entry);
+        showOccurrenceActions(context, event, widget.api, _perform,
+          editSeries: () => _edit(entry));
         return;
       }
     }

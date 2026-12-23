@@ -6,7 +6,6 @@ import '../tasks/task.dart';
 import 'note.dart';
 import 'note_editor.dart';
 import '../../ui/app_components.dart';
-import '../../ui/app_theme.dart';
 
 class NotesPage extends StatefulWidget {
   const NotesPage({
@@ -144,9 +143,8 @@ class _NotesPageState extends State<NotesPage> {
               note.preview.toLowerCase().contains(query),
         )
         .toList();
-    return Theme(
-      data: AppTheme.light,
-      child: Column(
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
       children: [
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
@@ -177,15 +175,14 @@ class _NotesPageState extends State<NotesPage> {
                       children: [
                         Text(
                           widget.taskId == null ? 'Заметки' : 'Заметки задачи',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 31,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF192B45),
                           ),
                         ),
-                        const Text(
+                        Text(
                           'Идеи, записи и материалы в одном месте',
-                          style: TextStyle(color: Color(0xFF78879C)),
+                          style: TextStyle(color: scheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -226,7 +223,7 @@ class _NotesPageState extends State<NotesPage> {
                           Expanded(
                             child: Text(
                               _error!,
-                              style: const TextStyle(color: Colors.red),
+                              style: TextStyle(color: Colors.red),
                             ),
                           ),
                           TextButton(
@@ -244,8 +241,8 @@ class _NotesPageState extends State<NotesPage> {
                       horizontal: 20,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: Border.all(color: const Color(0xFFE7ECF4)),
+                      color: scheme.surface,
+                      border: Border.all(color: scheme.outlineVariant),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Column(
@@ -255,14 +252,14 @@ class _NotesPageState extends State<NotesPage> {
                               ? Icons.sticky_note_2_outlined
                               : Icons.search_off,
                           size: 44,
-                          color: const Color(0xFF4269EF),
+                          color: scheme.primary,
                         ),
                         const SizedBox(height: 12),
                         Text(
                           query.isEmpty
                               ? 'Пока нет заметок'
                               : 'Ничего не найдено',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w700,
                           ),
@@ -292,7 +289,7 @@ class _NotesPageState extends State<NotesPage> {
                             SizedBox(
                               width: itemWidth,
                               child: Card(
-                                color: Colors.white,
+                                color: scheme.surface,
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(12),
                                   onTap: () => _open(note),
@@ -304,9 +301,9 @@ class _NotesPageState extends State<NotesPage> {
                                       children: [
                                         Row(
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.description_outlined,
-                                              color: Color(0xFF4269EF),
+                                              color: scheme.primary,
                                             ),
                                             const SizedBox(width: 9),
                                             Expanded(
@@ -314,7 +311,7 @@ class _NotesPageState extends State<NotesPage> {
                                                 note.title,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
+                                                style: TextStyle(
                                                   fontWeight: FontWeight.w700,
                                                   fontSize: 16,
                                                 ),
@@ -337,8 +334,8 @@ class _NotesPageState extends State<NotesPage> {
                                               : note.preview,
                                           maxLines: 3,
                                           overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Color(0xFF78879C),
+                                          style: TextStyle(
+                                            color: scheme.onSurfaceVariant,
                                             height: 1.5,
                                           ),
                                         ),
@@ -372,8 +369,8 @@ class _NotesPageState extends State<NotesPage> {
                                           '${note.updatedAt.day.toString().padLeft(2, '0')}.'
                                           '${note.updatedAt.month.toString().padLeft(2, '0')}.'
                                           '${note.updatedAt.year}',
-                                          style: const TextStyle(
-                                            color: Color(0xFF78879C),
+                                          style: TextStyle(
+                                            color: scheme.onSurfaceVariant,
                                             fontSize: 12,
                                           ),
                                         ),
@@ -392,6 +389,6 @@ class _NotesPageState extends State<NotesPage> {
           ),
         ),
       ],
-    ));
+    );
   }
 }

@@ -67,11 +67,23 @@ def build_calendar(kind: ExportKind = "all", project_id: int | None = None,
         for entry in list_entries(project_id):
             if without_project and entry.project_id is not None:
                 continue
+            unit, interval = repeat_rule(entry)
+            skipped = set(entry.excluded_dates)
+            for edit in entry.overrides:
+                if edit.original_date not in skipped:
+                    lines += ["BEGIN:VEVENT",
+                              f"UID:override-{entry.id}-{edit.original_date}@worknotes.local",
+                              f"DTSTAMP:{now}", f"SUMMARY:{_escape(edit.title)}",
+                              f"DESCRIPTION:{_escape(edit.description)}",
+                              f"DTSTART:{_stamp(edit.date, edit.start_time)}",
+                              f"DTEND:{_stamp(edit.date, edit.end_time)}", "END:VEVENT"]
+                skipped.add(edit.original_date)
+            if unit == "once" and entry.first_date in skipped:
+                continue
             lines += ["BEGIN:VEVENT", f"UID:schedule-{entry.id}@worknotes.local", f"DTSTAMP:{now}",
                       f"SUMMARY:{_escape(entry.title)}", f"DESCRIPTION:{_escape(entry.description)}",
                       f"DTSTART:{_stamp(entry.first_date, entry.start_time)}",
                       f"DTEND:{_stamp(entry.first_date, entry.end_time)}"]
-            unit, interval = repeat_rule(entry)
             if unit != "once":
                 rule = f"FREQ={unit.upper()}LY;INTERVAL={interval}" if unit != "day" else f"FREQ=DAILY;INTERVAL={interval}"
                 if unit == "week":
@@ -79,7 +91,7 @@ def build_calendar(kind: ExportKind = "all", project_id: int | None = None,
                 if entry.ends_on is not None:
                     rule += f";UNTIL={_stamp(entry.ends_on, entry.start_time)}"
                 lines.append("RRULE:" + rule)
-                for day in entry.excluded_dates:
+                for day in sorted(skipped):
                     lines.append(f"EXDATE:{_stamp(day, entry.start_time)}")
             lines.append("END:VEVENT")
     lines.append("END:VCALENDAR")

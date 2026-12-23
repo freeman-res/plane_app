@@ -17,6 +17,7 @@ class TaskDraft {
     this.endTime,
     required this.tags,
     this.deadline,
+    this.repeat,
   });
 
   final String title;
@@ -31,18 +32,21 @@ class TaskDraft {
   final String? endTime;
   final List<String> tags;
   final String? deadline;
+  final Map<String, Object>? repeat;
 }
 
 class TaskDialog extends StatefulWidget {
   const TaskDialog({
     super.key,
     this.task,
+    this.parentTitle,
     this.projects = const [],
     this.selectedProjectId,
     this.selectedStatus = 'todo',
   });
 
   final Task? task;
+  final String? parentTitle;
   final List<Project> projects;
   final int? selectedProjectId;
   final String selectedStatus;
@@ -65,6 +69,10 @@ class _TaskDialogState extends State<TaskDialog> {
   DateTime? _deadline;
   TimeOfDay? _startTime;
   TimeOfDay? _endTime;
+  String _unit = 'once';
+  int _interval = 1;
+  int _count = 4;
+  DateTime? _until;
   bool _invalidDates = false;
   String? _timeError;
 
@@ -101,6 +109,41 @@ class _TaskDialogState extends State<TaskDialog> {
     super.dispose();
   }
 
+  // Check the limit before closing the form so an invalid series keeps its draft.
+  bool _validSeries() {
+    final first = DateTime.utc(
+      _startDate.year,
+      _startDate.month,
+      _startDate.day,
+    );
+    final until = _until == null
+        ? null
+        : DateTime.utc(_until!.year, _until!.month, _until!.day);
+    final duration = _deadline == null
+        ? Duration.zero
+        : DateTime.utc(
+            _deadline!.year,
+            _deadline!.month,
+            _deadline!.day,
+          ).difference(first);
+    var total = 0;
+    for (var index = 0; ; index++) {
+      final step = index * _interval;
+      final date = switch (_unit) {
+        'day' => first.add(Duration(days: step)),
+        'week' => first.add(Duration(days: step * 7)),
+        'month' => DateTime.utc(first.year, first.month + step, first.day),
+        _ => DateTime.utc(first.year + step, first.month, first.day),
+      };
+      if (until != null && date.isAfter(until)) return total >= 2;
+      if (date.year > 9999) return false;
+      if ((_unit == 'month' || _unit == 'year') && date.day != first.day)
+        continue;
+      if (++total > 366 || date.add(duration).year > 9999) return false;
+      if (until == null && total == _count) return true;
+    }
+  }
+
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     if (_deadline != null && _deadline!.isBefore(_startDate)) {
@@ -113,6 +156,12 @@ class _TaskDialogState extends State<TaskDialog> {
             _endTime!.hour * 60 + _endTime!.minute)) {
       setState(
         () => _timeError = 'Конец должен быть позже начала в тот же день',
+      );
+      return;
+    }
+    if (_unit != 'once' && !_validSeries()) {
+      setState(
+        () => _timeError = 'Измените интервал или конец серии. Нужно от 2 до 366 задач в допустимом диапазоне дат.',
       );
       return;
     }
@@ -134,6 +183,16 @@ class _TaskDialogState extends State<TaskDialog> {
         endTime: _endTime == null ? null : _isoTime(_endTime!),
         tags: _parseTags(),
         deadline: _deadline == null ? null : _isoDate(_deadline!),
+        repeat: _unit == 'once'
+            ? null
+            : {
+                'repeat_unit': _unit,
+                'repeat_interval': _interval,
+                if (_until == null)
+                  'count': _count
+                else
+                  'ends_on': _isoDate(_until!),
+              },
       ),
     );
   }
@@ -201,7 +260,7 @@ class _TaskDialogState extends State<TaskDialog> {
       context: context,
       initialDate: _startDate,
       firstDate: DateTime(2000),
-      lastDate: DateTime(2100),
+      lastDate: DateTime(9999, 12, 31),
     );
     if (selected != null && mounted) {
       setState(() {
@@ -218,7 +277,7 @@ class _TaskDialogState extends State<TaskDialog> {
           ? _deadline!
           : _startDate,
       firstDate: _startDate,
-      lastDate: DateTime(2100),
+      lastDate: DateTime(9999, 12, 31),
     );
     if (selected != null && mounted) {
       setState(() {
@@ -233,6 +292,7 @@ class _TaskDialogState extends State<TaskDialog> {
     return AlertDialog(
       scrollable: true,
       title: Text(
+        widget.parentTitle != null ? 'Новая подзадача' :
         widget.task == null ? 'Новая задача' : 'Редактировать задачу',
       ),
       content: SizedBox(
@@ -242,6 +302,9 @@ class _TaskDialogState extends State<TaskDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.parentTitle != null)
+                Padding(padding: const EdgeInsets.only(bottom: 12),
+                  child: Text('В задаче «${widget.parentTitle}»')),
               TextFormField(
                 controller: _titleController,
                 autofocus: true,
@@ -295,6 +358,7 @@ class _TaskDialogState extends State<TaskDialog> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _status,
                 decoration: const InputDecoration(labelText: 'Статус'),
                 items: const [
@@ -311,6 +375,7 @@ class _TaskDialogState extends State<TaskDialog> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _priority,
                 decoration: const InputDecoration(labelText: 'Приоритет'),
                 items: const [
@@ -324,6 +389,7 @@ class _TaskDialogState extends State<TaskDialog> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _moscow,
                 decoration: const InputDecoration(
                   labelText: 'Категория MoSCoW',
@@ -356,6 +422,7 @@ class _TaskDialogState extends State<TaskDialog> {
               ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _urgency,
                 decoration: const InputDecoration(
                   labelText: 'Срочность для матрицы',
@@ -464,6 +531,111 @@ class _TaskDialogState extends State<TaskDialog> {
                     ),
                   ],
                 ),
+              if (widget.task == null) ...[
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  isExpanded: true,
+                  initialValue: _unit,
+                  decoration: const InputDecoration(labelText: 'Повторять'),
+                  items: const [
+                    DropdownMenuItem(value: 'once', child: Text('Один раз')),
+                    DropdownMenuItem(
+                      value: 'day',
+                      child: Text('Каждые N дней'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'week',
+                      child: Text('Каждые N недель'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'month',
+                      child: Text('Каждые N месяцев'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'year',
+                      child: Text('Каждые N лет'),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() {
+                    _unit = value ?? 'once';
+                    _timeError = null;
+                  }),
+                ),
+                if (_unit != 'once') ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: '$_interval',
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Интервал (1–365)',
+                    ),
+                    onChanged: (value) => _interval = int.tryParse(value) ?? 0,
+                    validator: (_) =>
+                        _interval < 1 || _interval > 365 ? 'От 1 до 365' : null,
+                  ),
+                  const SizedBox(height: 12),
+                  if (_until == null)
+                    TextFormField(
+                      initialValue: '$_count',
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Всего задач, включая первую',
+                      ),
+                      onChanged: (value) => _count = int.tryParse(value) ?? 0,
+                      validator: (_) =>
+                          _count < 2 || _count > 366 ? 'От 2 до 366' : null,
+                    ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.date_range_outlined),
+                    label: Text(
+                      _until == null
+                          ? 'Завершить по дате'
+                          : 'До ${_displayDate(_until!)} включительно',
+                    ),
+                    onPressed: () async {
+                      if (_startDate == DateTime(9999, 12, 31)) {
+                        setState(
+                          () =>
+                              _timeError = 'Выберите более раннюю дату начала',
+                        );
+                        return;
+                      }
+                      final first = DateTime(
+                        _startDate.year,
+                        _startDate.month,
+                        _startDate.day + 1,
+                      );
+                      final date = await showDatePicker(
+                        context: context,
+                        firstDate: first,
+                        initialDate: _until != null && !_until!.isBefore(first)
+                            ? _until
+                            : first,
+                        lastDate: DateTime(9999, 12, 31),
+                      );
+                      if (mounted && date != null)
+                        setState(() {
+                          _until = date;
+                          _timeError = null;
+                        });
+                    },
+                  ),
+                  if (_until != null)
+                    TextButton(
+                      onPressed: () => setState(() => _until = null),
+                      child: const Text('Задать количество вместо даты'),
+                    ),
+                  Text(
+                    'От 2 до 366 задач. Повтор по дате начала. '
+                    'Без дедлайна срок совпадёт с началом. '
+                    'Все следующие задачи получат статус «Сделать».',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ] else if (widget.task!.seriesId != null)
+                const Text('Изменения затронут только эту задачу серии.'),
+              if (widget.task?.completedAt case final completed?)
+                Text('Завершена ${_displayDate(completed)}'),
               if (_timeError != null)
                 Text(_timeError!, style: const TextStyle(color: Colors.red)),
             ],

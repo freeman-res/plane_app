@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from backend.tasks import service
 from backend.tasks.schemas import (
-    CalendarMonth, SortBy, Task, TaskBatchCreate, TaskCreate, TaskMatrix, TaskMoscow, TaskPriority, TaskStatus, TaskTimeline, TaskUpdate,
+    CalendarMonth, SortBy, Task, TaskBatchCreate, TaskCreate, TaskSeriesCreate, TaskMatrix, TaskMoscow, TaskPriority, TaskStatus, TaskTimeline, TaskUpdate,
 )
 
 
@@ -118,3 +118,13 @@ def update_task(task_id: int, update: TaskUpdate) -> Task:
 def delete_task(task_id: int) -> None:
     if not service.delete_task(task_id):
         raise HTTPException(status_code=404, detail="Task not found")
+
+
+@router.post("/tasks/series", response_model=list[Task], status_code=201)
+def create_series(payload: TaskSeriesCreate) -> list[Task]:
+    try:
+        return service.create_series(payload)
+    except service.ProjectNotFound:
+        raise HTTPException(404, "Project not found") from None
+    except service.InvalidDateRange as exc:
+        raise HTTPException(422, str(exc)) from None

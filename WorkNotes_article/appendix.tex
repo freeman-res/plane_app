@@ -1,0 +1,31 @@
+\setlength{\intextsep}{7pt}
+\renewcommand{\thefigure}{А.\arabic{figure}}
+\renewcommand{\theHfigure}{A.\arabic{figure}}
+\setcounter{figure}{0}
+\begin{center}\textbf{Приложение А. Сводка и карта связей в Windows}\end{center}
+\noindent\begin{minipage}{\linewidth}\centering\singlespacing\makeatletter\def\@captype{figure}\makeatother
+\includegraphics[width=.75\linewidth]{figures/week.png}
+\caption{Сводка за неделю с 21 по 27 декабря 2026 года}\label{fig:week}
+\end{minipage}\par\smallskip
+\noindent\begin{minipage}{\linewidth}\centering\singlespacing\makeatletter\def\@captype{figure}\makeatother
+\includegraphics[width=.75\linewidth]{figures/scheme.png}
+\caption{Блокировка замены детали со стороны проекта «Снабжение»}\label{fig:scheme}
+\end{minipage}\par\smallskip
+
+\clearpage
+\renewcommand{\thefigure}{Б.\arabic{figure}}
+\renewcommand{\theHfigure}{B.\arabic{figure}}
+\setcounter{figure}{0}
+\begin{center}\textbf{Приложение Б. Мобильный интерфейс WorkNotes}\end{center}
+
+Оба экрана получены при тестовом запуске виджетов Flutter в компоновке Android шириной 412 логических пикселей. Использован тот же учебный набор данных, что и в приложении А.
+
+\noindent\begin{minipage}{\linewidth}\centering\singlespacing\makeatletter\def\@captype{figure}\makeatother
+\includegraphics[width=.43\linewidth]{figures/phone.png}\hspace{.045\linewidth}
+\includegraphics[width=.43\linewidth]{figures/phoneTree.png}
+\caption{Сводка недели и дерево задач на узком экране}\label{fig:tree}
+\end{minipage}\par\smallskip
+
+Слева в сводке учтены шесть задач двух проектов. Справа для задачи «Подготовить сеялку» учитываются только четыре её потомка. Получение детали относится к другому проекту и влияет на блокировку, но в счётчик потомков не входит.
+
+

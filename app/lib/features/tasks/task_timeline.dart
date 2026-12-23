@@ -79,16 +79,18 @@ class _TaskTimelineState extends State<TaskTimeline> {
           title: task.title,
           start: task.startTime!,
           end: task.endTime!,
-          color: const Color(0xFF3267D5),
+          color: const Color(0xFF36580C),
           onTap: () => widget.onTaskTap(task),
         ),
     for (final event in day.schedule)
       _TimelineItem(
-        key: ValueKey('timeline-schedule-${event.scheduleId}-${day.date}'),
+        key: ValueKey(
+          'timeline-schedule-${event.scheduleId}-${event.originalDate ?? event.date}',
+        ),
         title: event.title,
         start: event.startTime,
         end: event.endTime,
-        color: const Color(0xFFDE9440),
+        color: const Color(0xFF914600),
         onTap: () => widget.onScheduleTap(event),
       ),
   ];
@@ -136,7 +138,7 @@ class _TaskTimelineState extends State<TaskTimeline> {
                       '${scheduleTime(items[slot.index].start)}–${scheduleTime(items[slot.index].end)}',
                   child: Material(
                     key: items[slot.index].key,
-                    color: items[slot.index].color.withValues(alpha: .80),
+                    color: items[slot.index].color,
                     borderRadius: BorderRadius.circular(5),
                     child: InkWell(
                       onTap: items[slot.index].onTap,
@@ -192,12 +194,11 @@ class _TaskTimelineState extends State<TaskTimeline> {
             ? (usable / 7).clamp(158.0, 320.0)
             : usable;
         final days = widget.days;
-        return Theme(
-          data: ThemeData.light(useMaterial3: true),
-          child: Container(
+        final scheme = Theme.of(context).colorScheme;
+        return Container(
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: const Color(0xFFE4EAF2)),
+            color: scheme.surface,
+            border: Border.all(color: scheme.outlineVariant),
             borderRadius: BorderRadius.circular(14),
           ),
           child: Column(
@@ -217,7 +218,6 @@ class _TaskTimelineState extends State<TaskTimeline> {
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1A2B47),
                       ),
                     ),
                     TextButton(
@@ -285,7 +285,6 @@ class _TaskTimelineState extends State<TaskTimeline> {
                                       _label(DateTime.parse(days[index].date)),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF1A2B47),
                                       ),
                                     ),
                                   ),
@@ -303,7 +302,7 @@ class _TaskTimelineState extends State<TaskTimeline> {
                                 child: Text(
                                   'Весь\nдень',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 10, color: Color(0xFF52647A)),
+                                  style: TextStyle(fontSize: 11),
                                 ),
                               ),
                             ),
@@ -361,7 +360,6 @@ class _TaskTimelineState extends State<TaskTimeline> {
                                               '${hour.toString().padLeft(2, '0')}:00',
                                               style: const TextStyle(
                                                 fontSize: 11,
-                                                color: Color(0xFF78879C),
                                               ),
                                             ),
                                           ),
@@ -381,7 +379,7 @@ class _TaskTimelineState extends State<TaskTimeline> {
                 ),
             ],
           ),
-        ));
+        );
       },
     );
   }

@@ -76,13 +76,33 @@ class ScheduleUpdate(BaseModel):
         return self
 
 
+class OccurrenceEdit(BaseModel):
+    date: date
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=5000)
+    start_time: time
+    end_time: time
+
+    @model_validator(mode="after")
+    def validate_edit(self) -> "OccurrenceEdit":
+        self.title = ScheduleCreate.clean_title(self.title)
+        check_interval(self.date, None, self.start_time, self.end_time)
+        return self
+
+
+class ScheduleOverride(OccurrenceEdit):
+    original_date: date
+
+
 class ScheduleEntry(ScheduleCreate):
+    overrides: list[ScheduleOverride] = Field(default_factory=list)
     id: int
     excluded_dates: list[date] = Field(default_factory=list)
 
 
 class ScheduleOccurrence(BaseModel):
     schedule_id: int
+    original_date: date | None = None
     title: str
     description: str
     project_id: int | None

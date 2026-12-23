@@ -23,85 +23,78 @@ class TaskMoscowBoard extends StatelessWidget {
     ('unassigned', 'Без категории', Color(0xFF9BA8B8)),
   ];
 
-  Widget _panel((String, String, Color) group, List<Task> items) {
-    return Theme(
-      data: ThemeData.light(useMaterial3: true),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: const Color(0xFFF3F6FB),
-          border: Border.all(color: const Color(0xFFE4EAF4)),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.circle, size: 12, color: group.$3),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    group.$2,
-                    style: const TextStyle(
-                      color: Color(0xFF1A2B47),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 9,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: group.$3.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    '${items.length}',
-                    style: TextStyle(
-                      color: group.$3,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const Divider(height: 25),
-            if (items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 16),
+  Widget _panel(
+    BuildContext context,
+    (String, String, Color) group,
+    List<Task> items,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        border: Border.all(color: scheme.outlineVariant),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.circle, size: 12, color: group.$3),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
-                  'Задач пока нет',
-                  style: TextStyle(color: Color(0xFF52647A)),
+                  group.$2,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
-            for (final task in items) ...[
-              taskBuilder(task),
-              Align(
-                alignment: Alignment.centerRight,
-                child: PopupMenuButton<String>(
-                  tooltip: 'Переместить в другую категорию MoSCoW',
-                  onSelected: (value) => onMove(task, value),
-                  itemBuilder: (_) => [
-                    for (final target in _groups)
-                      if (target.$1 != group.$1)
-                        PopupMenuItem(value: target.$1, child: Text(target.$2)),
-                  ],
-                  child: const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 0, 6, 14),
-                    child: Text(
-                      'Переместить в категорию',
-                      style: TextStyle(color: Color(0xFF315BB8), fontSize: 12),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: group.$3.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Text(
+                  '${items.length}',
+                  style: TextStyle(
+                    color: scheme.onSurface,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
                   ),
                 ),
               ),
             ],
+          ),
+          const Divider(height: 25),
+          if (items.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('Задач пока нет'),
+            ),
+          for (final task in items) ...[
+            taskBuilder(task),
+            Align(
+              alignment: Alignment.centerRight,
+              child: PopupMenuButton<String>(
+                tooltip: 'Переместить в другую категорию MoSCoW',
+                onSelected: (value) => onMove(task, value),
+                itemBuilder: (_) => [
+                  for (final target in _groups)
+                    if (target.$1 != group.$1)
+                      PopupMenuItem(value: target.$1, child: Text(target.$2)),
+                ],
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(12, 0, 6, 14),
+                  child: Text(
+                    'Переместить в категорию',
+                    style: TextStyle(color: scheme.primary, fontSize: 12),
+                  ),
+                ),
+              ),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -127,7 +120,6 @@ class TaskMoscowBoard extends StatelessWidget {
           children: [
             const Text(
               'MoSCoW: Must have — обязательно; Should have — желательно; Could have — при возможности; Won’t have this time — не входит в этот этап.',
-              style: TextStyle(color: Color(0xFF52647A)),
             ),
             const SizedBox(height: 16),
             for (var index = 0; index < _groups.length; index += columns) ...[
@@ -140,6 +132,7 @@ class TaskMoscowBoard extends StatelessWidget {
                       SizedBox(
                         width: width,
                         child: _panel(
+                          context,
                           _groups[index + offset],
                           groups[_groups[index + offset].$1]!,
                         ),

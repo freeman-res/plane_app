@@ -12,6 +12,7 @@ class ScheduleEntry {
     this.projectId,
     this.endsOn,
     this.excludedDates = const [],
+    this.hasOverrides = false,
   });
 
   final int id;
@@ -26,6 +27,8 @@ class ScheduleEntry {
   final String? repeatUnit;
   final int repeatInterval;
   final List<String> excludedDates;
+  final bool hasOverrides;
+  bool get hasExceptions => hasOverrides || excludedDates.isNotEmpty;
 
   factory ScheduleEntry.fromJson(Map<String, dynamic> json) => ScheduleEntry(
     id: json['id'] as int,
@@ -39,6 +42,7 @@ class ScheduleEntry {
     repeatEveryWeeks: json['repeat_every_weeks'] as int? ?? 1,
     repeatUnit: json['repeat_unit'] as String?,
     repeatInterval: json['repeat_interval'] as int? ?? 1,
+    hasOverrides: (json['overrides'] as List?)?.isNotEmpty ?? false,
     excludedDates: (json['excluded_dates'] as List<dynamic>? ?? const [])
         .cast<String>(),
   );
@@ -85,6 +89,7 @@ class ScheduleDraft {
 class ScheduleOccurrence {
   const ScheduleOccurrence({
     required this.scheduleId,
+    this.originalDate,
     required this.title,
     required this.description,
     required this.date,
@@ -94,6 +99,7 @@ class ScheduleOccurrence {
   });
 
   final int scheduleId;
+  final String? originalDate;
   final String title;
   final String description;
   final int? projectId;
@@ -104,6 +110,7 @@ class ScheduleOccurrence {
   factory ScheduleOccurrence.fromJson(Map<String, dynamic> json) =>
       ScheduleOccurrence(
         scheduleId: json['schedule_id'] as int,
+        originalDate: json['original_date'] as String?,
         title: json['title'] as String,
         description: json['description'] as String? ?? '',
         projectId: json['project_id'] as int?,

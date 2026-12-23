@@ -43,6 +43,7 @@ def clean_tags(tags: list[str]) -> list[str]:
 
 
 class TaskCreate(BaseModel):
+    parent_id: int | None = Field(default=None, ge=1)
     title: str = Field(min_length=1, max_length=200)
     description: str = ""
     project_id: int | None = Field(default=None, ge=1)
@@ -72,6 +73,8 @@ class TaskCreate(BaseModel):
 class Task(TaskCreate):
     id: int
     deleted_at: datetime | None = None
+    completed_at: datetime | None = None
+    series_id: str | None = None
 
     @computed_field
     @property
@@ -97,6 +100,7 @@ class Task(TaskCreate):
 
 
 class TaskUpdate(BaseModel):
+    parent_id: int | None = Field(default=None, ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = None
     status: TaskStatus | None = None
@@ -121,7 +125,7 @@ class TaskUpdate(BaseModel):
         if not changes or any(
             value is None
             for field, value in changes.items()
-            if field not in {"project_id", "deadline", "start_time", "end_time", "urgent", "moscow"}
+            if field not in {"parent_id", "project_id", "deadline", "start_time", "end_time", "urgent", "moscow"}
         ):
             raise ValueError("Provide at least one non-null task field")
         return self
@@ -162,3 +166,18 @@ class TaskMoscow(BaseModel):
 
 class TaskBatchCreate(BaseModel):
     tasks: list[TaskCreate] = Field(min_length=1, max_length=50)
+
+
+class TaskSeriesCreate(TaskCreate):
+    repeat_unit: Literal["day", "week", "month", "year"]
+    repeat_interval: int = Field(default=1, ge=1, le=365)
+    count: int | None = Field(default=None, ge=2, le=366)
+    ends_on: date | None = None
+
+    @model_validator(mode="after")
+    def check_limit(self) -> "TaskSeriesCreate":
+        if (self.count is None) == (self.ends_on is None):
+            raise ValueError("Choose either count or ends_on")
+        if self.ends_on is not None and self.ends_on <= self.start_date:
+            raise ValueError("Series must extend beyond the first start date")
+        return self

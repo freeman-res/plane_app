@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from backend.schedule import service
 from backend.schedule.schemas import (
-    ScheduleCreate, ScheduleEntry, ScheduleOccurrence, ScheduleUpdate,
+    OccurrenceEdit, ScheduleCreate, ScheduleEntry, ScheduleOccurrence, ScheduleUpdate,
 )
 
 
@@ -83,3 +83,21 @@ def restore_occurrence(entry_id: int, day: date) -> ScheduleEntry:
     if entry is None:
         raise HTTPException(status_code=404, detail="Schedule entry not found")
     return entry
+
+
+@router.put("/schedule/{entry_id}/occurrences/{day}", status_code=204)
+def replace_occurrence(entry_id: int, day: date, payload: OccurrenceEdit) -> None:
+    _change_occurrence(entry_id, day, payload)
+
+
+@router.delete("/schedule/{entry_id}/occurrences/{day}", status_code=204)
+def reset_occurrence(entry_id: int, day: date) -> None:
+    _change_occurrence(entry_id, day, None)
+
+
+def _change_occurrence(entry_id: int, day: date, edit: OccurrenceEdit | None) -> None:
+    try:
+        if not service.edit_occurrence(entry_id, day, edit):
+            raise HTTPException(404, "Schedule entry not found")
+    except service.InvalidOccurrence:
+        raise HTTPException(422, "Date is not an active occurrence") from None

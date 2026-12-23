@@ -51,9 +51,14 @@ void main() {
     expect(find.text('Required'), findsOneWidget);
     expect(find.text('Unclassified'), findsOneWidget);
     expect(find.text('Completed'), findsNothing);
-    await tester.tap(find.text('Изменить категорию').first);
+    await tester.tap(find.text('Переместить в категорию').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Could · желательно').last);
+    await tester.tap(
+      find.widgetWithText(
+        PopupMenuItem<String>,
+        'Could have — при возможности',
+      ),
+    );
     await tester.pumpAndSettle();
     expect(selected, ['1:could']);
   });

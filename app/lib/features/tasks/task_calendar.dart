@@ -225,9 +225,9 @@ class TaskCalendar extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'Отменить это занятие',
+                      tooltip: 'Изменить или отменить занятие',
                       onPressed: () => onCancelOccurrence(occurrence),
-                      icon: const Icon(Icons.event_busy_outlined),
+                      icon: const Icon(Icons.more_horiz),
                     ),
                   ],
                 ),

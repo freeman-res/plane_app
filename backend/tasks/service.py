@@ -1,11 +1,13 @@
 from datetime import date, timedelta
+from itertools import islice
+from uuid import uuid4
 
 from backend.projects.repository import project_exists
-from backend.schedule.service import occurrences
+from backend.schedule.service import occurrences, repeat_dates
 from backend.tasks import repository
 from backend.tasks.schemas import (
     CalendarDay, CalendarMonth, SortBy, Task, TaskCreate, TaskMatrix, TaskMoscow, TaskPriority,
-    TaskStatus, TaskTimeline, TaskUpdate, check_task_time,
+    TaskSeriesCreate, TaskStatus, TaskTimeline, TaskUpdate, check_task_time,
 )
 
 
@@ -145,3 +147,26 @@ def restore_task(task_id: int) -> Task | None:
 
 def delete_permanently(task_id: int) -> bool:
     return repository.delete_permanently(task_id)
+
+
+def create_series(payload: TaskSeriesCreate) -> list[Task]:
+    if payload.project_id is not None and not project_exists(payload.project_id):
+        raise ProjectNotFound
+    first = payload.start_date
+    duration = (payload.deadline or first) - first
+    dates = repeat_dates(first, payload.repeat_unit, payload.repeat_interval,
+                         first, payload.ends_on or date.max)
+    starts = list(islice(dates, payload.count or 367))
+    if not 2 <= len(starts) <= 366 or (payload.count and len(starts) != payload.count):
+        raise InvalidDateRange("Series must contain 2 to 366 valid dates")
+    if starts[-1] > date.max - duration:
+        raise InvalidDateRange("Deadline exceeds the supported date range")
+    task = TaskCreate.model_validate(payload.model_dump(include=set(TaskCreate.model_fields)))
+    items = [
+        task.model_copy(update={
+            "start_date": start, "deadline": start + duration,
+            "status": "todo" if index else task.status,
+        })
+        for index, start in enumerate(starts)
+    ]
+    return repository.create_tasks_batch(items, series_id=uuid4().hex)

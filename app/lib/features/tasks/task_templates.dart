@@ -1,5 +1,13 @@
 class TaskTemplate {
-  const TaskTemplate({required this.name, required this.titles});
+  const TaskTemplate({this.id, required this.name, required this.titles});
+
+  final int? id;
+
+  factory TaskTemplate.fromJson(Map<String, dynamic> json) => TaskTemplate(
+    id: json['id'] as int,
+    name: json['name'] as String,
+    titles: (json['titles'] as List).cast<String>(),
+  );
 
   final String name;
   final List<String> titles;

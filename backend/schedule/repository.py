@@ -3,7 +3,7 @@ from contextlib import closing
 from datetime import date, time
 
 from backend.database import DB_PATH
-from backend.schedule.schemas import ScheduleCreate, ScheduleEntry
+from backend.schedule.schemas import OccurrenceEdit, ScheduleCreate, ScheduleEntry
 
 
 _FIELDS = (
@@ -19,7 +19,11 @@ def _entry(conn: sqlite3.Connection, row: sqlite3.Row | None) -> ScheduleEntry |
         "SELECT date FROM schedule_exceptions WHERE entry_id = ? ORDER BY date",
         (row["id"],),
     )]
-    return ScheduleEntry(**dict(row), excluded_dates=dates)
+    overrides = [dict(item) for item in conn.execute(
+        "SELECT * FROM schedule_overrides WHERE entry_id = ? ORDER BY original_date",
+        (row["id"],),
+    )]
+    return ScheduleEntry(**dict(row), excluded_dates=dates, overrides=overrides)
 
 
 def get_entry(entry_id: int) -> ScheduleEntry | None:
@@ -60,7 +64,7 @@ def create_entry(payload: ScheduleCreate) -> ScheduleEntry:
         return _entry(conn, row)
 
 
-def update_entry(entry_id: int, changes: dict) -> ScheduleEntry | None:
+def update_entry(entry_id: int, changes: dict, reset_dates: bool) -> ScheduleEntry | None:
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.row_factory = sqlite3.Row
@@ -72,7 +76,8 @@ def update_entry(entry_id: int, changes: dict) -> ScheduleEntry | None:
             f"UPDATE schedule_entries SET {', '.join(f'{field} = ?' for field in fields)} WHERE id = ?",
             (*values, entry_id),
         )
-        if {"first_date", "ends_on", "repeat_every_weeks", "repeat_unit", "repeat_interval"} & changes.keys():
+        if reset_dates:
+            conn.execute("DELETE FROM schedule_overrides WHERE entry_id = ?", (entry_id,))
             conn.execute("DELETE FROM schedule_exceptions WHERE entry_id = ?", (entry_id,))
         conn.commit()
         row = conn.execute("SELECT * FROM schedule_entries WHERE id = ?", (entry_id,)).fetchone()
@@ -106,3 +111,19 @@ def set_exception(entry_id: int, occurrence_date: date, excluded: bool) -> Sched
             )
         conn.commit()
         return _entry(conn, row)
+
+
+def save_override(entry_id: int, day: date, edit: OccurrenceEdit | None) -> None:
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.execute("PRAGMA foreign_keys = ON")
+        with conn:
+            conn.execute("DELETE FROM schedule_overrides WHERE entry_id = ? AND original_date = ?",
+                         (entry_id, day.isoformat()))
+            if edit is not None:
+                conn.execute(
+                    "INSERT INTO schedule_overrides "
+                    "(entry_id, original_date, date, title, description, start_time, end_time) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (entry_id, day.isoformat(), edit.date.isoformat(), edit.title,
+                     edit.description, edit.start_time.isoformat(), edit.end_time.isoformat()),
+                )

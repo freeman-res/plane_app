@@ -1,0 +1,52 @@
+% !TEX program = xelatex
+\documentclass{timcw}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,xurl}
+\usepackage[hidelinks,unicode]{hyperref}
+\hypersetup{pdftitle={WorkNotes. Управление задачами и производственными процессами в АПК},pdfauthor={Джиоев Егор Андреевич}}
+\cwtopic{Разработка кроссплатформенного приложения для интеллектуального управления задачами и производственными процессами в агропромышленном комплексе}
+\cwcourse{2}
+\newcommand{\supervisor}{Калитвин Владимир Анатольевич}
+\cwgroup{ДЭ 21-25}
+\cwstudent{Джиоев Егор Андреевич}
+\cwcityyear{Москва 2026}
+\cwdirection{09.03.02 Информационные системы и технологии}
+\cwprofile{Большие данные и машинное обучение}
+\setlength{\parindent}{1.25cm}
+\tolerance=9999\setlength{\emergencystretch}{4em}
+\setlength{\cftbeforechapskip}{5pt}
+\setlength{\cftbeforesecskip}{1pt}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{14pt}
+\setlength{\cftchapnumwidth}{5em}
+\setlength{\cftsecindent}{1.4em}
+\setlength{\cftsecnumwidth}{2.6em}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tbl}[4]{\begin{table}[!htbp]\centering\small\singlespacing
+\caption{#1}\label{#2}\vspace{5pt}
+\renewcommand{\arraystretch}{1.28}\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{@{}#3@{}}\toprule #4\bottomrule\end{tabularx}\end{table}}
+\newcommand{\shot}[3]{\begin{figure}[!htbp]\centering\singlespacing
+\includegraphics[width=\linewidth]{figures/#1.png}
+\caption{#2}\label{#3}\end{figure}}
+\newcommand{\code}[1]{{\small\texttt{#1}}}
+\begin{document}
+\cwtitle
+{\singlespacing\tableofcontents}
+\clearpage
+\intro
+\input{introduction}
+\input{analysis}
+\input{design}
+\input{implementation}
+\clearpage
+\conclusion
+\input{conclusion}
+\clearpage
+\centeredrefname
+\phantomsection\addcontentsline{toc}{chapter}{Список использованных источников}
+\input{references}
+\clearpage
+\applications
+\input{appendix}
+\end{document}

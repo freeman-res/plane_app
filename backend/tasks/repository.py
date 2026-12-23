@@ -4,11 +4,12 @@ from datetime import date, datetime, time, timezone
 from calendar import monthrange
 
 from backend.database import DB_PATH
+from backend.graph.storage import check_parent, check_status
 from backend.tasks.schemas import SortBy, Task, TaskCreate, TaskPriority, TaskStatus
 
 
 _TASK_COLUMNS = (
-    "id, title, description, status, project_id, start_date, deadline, priority, urgent, moscow, deleted_at, start_time, end_time"
+    "id, title, description, status, project_id, start_date, deadline, priority, urgent, moscow, deleted_at, start_time, end_time, completed_at, series_id, parent_id"
 )
 
 
@@ -131,43 +132,25 @@ def timeline_tasks(start: date, end: date, project_id: int | None = None) -> lis
 
 
 def create_task(task: TaskCreate) -> Task:
-    with closing(sqlite3.connect(DB_PATH)) as conn:
-        conn.execute("PRAGMA foreign_keys = ON")
-        cursor = conn.execute(
-            "INSERT INTO tasks "
-            "(title, description, status, project_id, start_date, deadline, priority, urgent, moscow, start_time, end_time) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                task.title,
-                task.description,
-                task.status,
-                task.project_id,
-                task.start_date.isoformat(),
-                task.deadline.isoformat() if task.deadline else None,
-                task.priority,
-                task.urgent,
-                task.moscow,
-                task.start_time.isoformat(timespec="minutes") if task.start_time else None,
-                task.end_time.isoformat(timespec="minutes") if task.end_time else None,
-            ),
-        )
-        task_id = cursor.lastrowid
-        _save_tags(conn, task_id, task.tags)
-        conn.commit()
-    return Task(id=task_id, **task.model_dump())
+    return create_tasks_batch([task])[0]
 
 
-def create_tasks_batch(items: list[TaskCreate]) -> list[Task]:
-    """Insert an entire template together, or leave the database unchanged."""
+def create_tasks_batch(items: list[TaskCreate], series_id: str | None = None) -> list[Task]:
+    """Save independent instances in one transaction."""
     created: list[Task] = []
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         with conn:
+            conn.execute("BEGIN IMMEDIATE")
+            for parent in {item.parent_id for item in items}:
+                check_parent(conn, parent)
             for task in items:
+                completed = datetime.now(timezone.utc) if task.status == "done" else None
                 cursor = conn.execute(
                     "INSERT INTO tasks "
-                    "(title, description, status, project_id, start_date, deadline, priority, urgent, moscow, start_time, end_time) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "(title, description, status, project_id, start_date, deadline, priority, "
+                    "urgent, moscow, start_time, end_time, completed_at, series_id, parent_id) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         task.title, task.description, task.status, task.project_id,
                         task.start_date.isoformat(),
@@ -175,10 +158,12 @@ def create_tasks_batch(items: list[TaskCreate]) -> list[Task]:
                         task.priority, task.urgent, task.moscow,
                         task.start_time.isoformat(timespec="minutes") if task.start_time else None,
                         task.end_time.isoformat(timespec="minutes") if task.end_time else None,
+                        completed.isoformat() if completed else None, series_id, task.parent_id,
                     ),
                 )
                 _save_tags(conn, cursor.lastrowid, task.tags)
-                created.append(Task(id=cursor.lastrowid, **task.model_dump()))
+                created.append(Task(id=cursor.lastrowid, completed_at=completed,
+                                    series_id=series_id, **task.model_dump()))
     return created
 
 
@@ -189,7 +174,7 @@ def update_task(
     fields = [
         field
         for field in (
-            "title", "description", "status", "project_id", "start_date",
+            "title", "description", "status", "project_id", "start_date", "parent_id",
             "deadline", "priority", "urgent", "moscow", "start_time", "end_time"
         )
         if field in changes
@@ -200,14 +185,24 @@ def update_task(
         value = changes[field]
         values.append(value.isoformat(timespec="minutes") if isinstance(value, time)
                       else value.isoformat() if isinstance(value, date) else value)
+    if "status" in changes:
+        if changes["status"] == "done":
+            assignments += ", completed_at = CASE WHEN status = 'done' THEN completed_at ELSE ? END"
+            values.append(datetime.now(timezone.utc).isoformat())
+        else:
+            assignments += ", completed_at = NULL"
     with closing(sqlite3.connect(DB_PATH)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
         conn.row_factory = sqlite3.Row
+        conn.execute("BEGIN IMMEDIATE")
         if conn.execute("SELECT 1 FROM tasks WHERE id = ? AND deleted_at IS NULL", (task_id,)).fetchone() is None:
             return None
+        if "parent_id" in changes:
+            check_parent(conn, changes["parent_id"], task_id)
+        check_status(conn, task_id, changes.get("status"))
         if fields:
             conn.execute(
-                f"UPDATE tasks SET {assignments} WHERE id = ?", (*values, task_id)
+                f"UPDATE tasks SET {assignments} WHERE id = ? AND deleted_at IS NULL", (*values, task_id)
             )
         if "tags" in changes:
             conn.execute("DELETE FROM task_tags WHERE task_id = ?", (task_id,))

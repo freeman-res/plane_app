@@ -32,33 +32,39 @@ abstract final class AppMotion {
 }
 
 abstract final class AppTheme {
-  static const _lightPrimary = Color(0xFF315BB8);
-  static const _darkPrimary = Color(0xFFADC5FF);
+  static const lime = Color(0xFFB4FA16);
+  static const ink = Color(0xFF0A100D);
+  static const _lightPrimary = Color(0xFF385D00);
+  static const _darkPrimary = lime;
 
   static final ThemeData light = _build(Brightness.light);
   static final ThemeData dark = _build(Brightness.dark);
 
   static ThemeData _build(Brightness brightness) {
     final dark = brightness == Brightness.dark;
-    final scheme =
-        ColorScheme.fromSeed(
-          seedColor: dark ? _darkPrimary : _lightPrimary,
-          brightness: brightness,
-        ).copyWith(
+    final scheme = ColorScheme.fromSeed(seedColor: lime, brightness: brightness)
+        .copyWith(
           primary: dark ? _darkPrimary : _lightPrimary,
-          onPrimary: dark ? const Color(0xFF15326C) : Colors.white,
-          secondary: dark ? const Color(0xFF76D8CB) : const Color(0xFF0E766E),
-          onSecondary: dark ? const Color(0xFF073F3A) : Colors.white,
-          surface: dark ? const Color(0xFF1A2638) : Colors.white,
-          onSurface: dark ? const Color(0xFFF0F4FA) : const Color(0xFF17263D),
+          primaryContainer: lime,
+          onPrimaryContainer: ink,
+          secondaryContainer: lime,
+          onSecondaryContainer: ink,
+          outlineVariant: dark
+              ? const Color(0xff374039)
+              : const Color(0xffDDE3DD),
+          onPrimary: dark ? const Color(0xFF0A100D) : Colors.white,
+          secondary: dark ? const Color(0xFFC5EE86) : const Color(0xFF416300),
+          onSecondary: dark ? const Color(0xFF101810) : Colors.white,
+          surface: dark ? const Color(0xFF171D19) : Colors.white,
+          onSurface: dark ? const Color(0xFFFAFCF9) : const Color(0xFF0A100D),
           onSurfaceVariant: dark
-              ? const Color(0xFFB8C6D9)
-              : const Color(0xFF52647A),
-          outline: dark ? const Color(0xFF41536A) : const Color(0xFFD7E0EA),
+              ? const Color(0xFFC5CEC7)
+              : const Color(0xFF475149),
+          outline: dark ? const Color(0xFF68756C) : const Color(0xFFA8B3AA),
           error: dark ? const Color(0xFFFFB4BE) : const Color(0xFFB73548),
           onError: dark ? const Color(0xFF690018) : Colors.white,
         );
-    final canvas = dark ? const Color(0xFF101827) : const Color(0xFFF5F7FA);
+    final canvas = dark ? const Color(0xFF0A100D) : const Color(0xFFF6F8F5);
     final font = defaultTargetPlatform == TargetPlatform.windows
         ? 'Segoe UI'
         : 'Roboto';
@@ -67,15 +73,17 @@ abstract final class AppTheme {
         .copyWith(
           headlineMedium: TextStyle(
             fontFamily: font,
-            fontSize: 28,
+            fontSize: 32,
+            letterSpacing: -1,
             height: 1.18,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
           ),
           titleLarge: TextStyle(
             fontFamily: font,
-            fontSize: 20,
+            fontSize: 22,
+            letterSpacing: -.5,
             height: 1.25,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
           ),
           titleMedium: TextStyle(
             fontFamily: font,
@@ -109,6 +117,8 @@ abstract final class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
+          backgroundColor: lime,
+          foregroundColor: ink,
           minimumSize: const Size(AppSpace.touch, AppSpace.touch),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           shape: RoundedRectangleBorder(
@@ -149,12 +159,12 @@ abstract final class AppTheme {
         backgroundColor: scheme.surface,
         elevation: 0,
         height: 72,
-        indicatorColor: scheme.primary.withValues(alpha: 0.12),
+        indicatorColor: lime,
         labelTextStyle: WidgetStatePropertyAll(text.labelMedium),
       ),
       navigationRailTheme: NavigationRailThemeData(
         backgroundColor: scheme.surface,
-        indicatorColor: scheme.primary.withValues(alpha: 0.12),
+        indicatorColor: lime,
         labelType: NavigationRailLabelType.all,
       ),
       appBarTheme: AppBarTheme(
@@ -171,4 +181,15 @@ abstract final class AppTheme {
       ),
     );
   }
+}
+
+/// A shared preference keeps the current page and its navigation state alive.
+class ThemePreference extends InheritedNotifier<ValueNotifier<ThemeMode>> {
+  const ThemePreference({
+    super.key,
+    required super.notifier,
+    required super.child,
+  });
+  static ValueNotifier<ThemeMode>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ThemePreference>()?.notifier;
 }

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../features/tasks/task.dart';
+import '../features/tasks/task_templates.dart';
 import '../features/tasks/checklist_item.dart';
 import '../features/tasks/calendar_month.dart';
 import '../features/tasks/timeline_period.dart';
@@ -104,6 +105,31 @@ class ApiClient {
       throw ApiException('Ошибка сервера: ${response.statusCode}');
     }
     return response;
+  }
+
+  Future<Map<String, dynamic>> getGraph({String? day, int? project}) async {
+    final url = _uri('/graph').replace(queryParameters: {
+      if (day != null) 'day': day,
+      if (project != null) 'project_id': project.toString(),
+    });
+    final response = await _send(_client.get(url));
+    return jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+  }
+
+  Future<void> setParent(int child, int? parent) async {
+    await _send(_client.patch(_uri('/tasks/$child'),
+      headers: {'Content-Type':'application/json; charset=utf-8'},
+      body: jsonEncode({'parent_id':parent})));
+  }
+
+  Future<void> connectTasks(int source, int target, String kind) async {
+    await _send(_client.post(_uri('/task-links'),
+      headers: {'Content-Type':'application/json; charset=utf-8'},
+      body: jsonEncode({'source':source,'target':target,'kind':kind})));
+  }
+
+  Future<void> disconnectTasks(int id) async {
+    await _send(_client.delete(_uri('/task-links/$id')));
   }
 
   Future<List<Task>> getTasks({
@@ -306,6 +332,21 @@ class ApiClient {
     return _scheduleFromResponse(response);
   }
 
+  Future<void> editOccurrence(ScheduleOccurrence event, ScheduleDraft? draft) async {
+    final path = _uri('/schedule/${event.scheduleId}/occurrences/${event.originalDate ?? event.date}');
+    if (draft == null) {
+      await _send(_client.delete(path));
+      return;
+    }
+    await _send(_client.put(path,
+      headers: {'Content-Type': 'application/json; charset=utf-8'},
+      body: jsonEncode({
+        'title': draft.title, 'description': draft.description,
+        'date': draft.firstDate, 'start_time': draft.startTime, 'end_time': draft.endTime,
+      }),
+    ));
+  }
+
   Future<void> deleteSchedule(int id) async {
     await _send(_client.delete(_uri('/schedule/$id')));
   }
@@ -343,10 +384,12 @@ class ApiClient {
     bool? urgent,
     String? moscow,
     List<String>? tags,
+    Map<String, Object>? repeat,
+    int? parentId,
   }) async {
     final response = await _send(
       _client.post(
-        _uri('/tasks'),
+        _uri(repeat == null ? '/tasks' : '/tasks/series'),
         headers: {'Content-Type': 'application/json; charset=utf-8'},
         body: jsonEncode({
           'title': title,
@@ -361,10 +404,35 @@ class ApiClient {
           if (urgent != null) 'urgent': urgent,
           if (moscow != null) 'moscow': moscow,
           if (tags != null) 'tags': tags,
+          if (parentId != null) 'parent_id': parentId,
+          ...?repeat,
         }),
       ),
     );
+    if (repeat != null) {
+      final items = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+      return Task.fromJson(items.first as Map<String, dynamic>);
+    }
     return _taskFromResponse(response);
+  }
+
+  Future<List<TaskTemplate>> getTemplates() async {
+    final response = await _send(_client.get(_uri('/task-templates')));
+    return (jsonDecode(utf8.decode(response.bodyBytes)) as List)
+        .map((item) => TaskTemplate.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<TaskTemplate> saveTemplate(TaskTemplate value) async {
+    final body = jsonEncode({'name': value.name, 'titles': value.titles});
+    const headers = {'Content-Type': 'application/json; charset=utf-8'};
+    final response = await _send(value.id == null
+        ? _client.post(_uri('/task-templates'), headers: headers, body: body)
+        : _client.put(_uri('/task-templates/${value.id}'), headers: headers, body: body));
+    return TaskTemplate.fromJson(jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>);
+  }
+
+  Future<void> deleteTemplate(int id) async {
+    await _send(_client.delete(_uri('/task-templates/$id')));
   }
 
   Future<List<Task>> createTaskBatch(
@@ -402,6 +470,16 @@ class ApiClient {
       ),
     );
     return _taskFromResponse(response);
+  }
+
+  Future<void> moveTaskToProject(int taskId, int projectId) async {
+    await _send(
+      _client.patch(
+        _uri('/tasks/$taskId'),
+        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        body: jsonEncode({'project_id': projectId}),
+      ),
+    );
   }
 
   Future<Task> editTask(

@@ -3,6 +3,8 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
+from backend.graph.storage import init_graph
+
 
 DB_PATH = Path(__file__).with_name("tasks.db")
 
@@ -67,6 +69,16 @@ def init_db() -> None:
             conn.execute("ALTER TABLE tasks ADD COLUMN start_time TEXT")
         if "end_time" not in columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN end_time TEXT")
+        for name in ("completed_at", "series_id"):
+            if name not in columns:
+                conn.execute(f"ALTER TABLE tasks ADD COLUMN {name} TEXT")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS task_templates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                titles TEXT NOT NULL
+            )"""
+        )
         today = date.today().isoformat()
         conn.execute(
             "UPDATE tasks SET start_date = CASE "
@@ -182,4 +194,17 @@ def init_db() -> None:
                 target_id INTEGER NOT NULL
             )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS schedule_overrides (
+                entry_id INTEGER NOT NULL REFERENCES schedule_entries(id) ON DELETE CASCADE,
+                original_date TEXT NOT NULL,
+                date TEXT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL,
+                start_time TEXT NOT NULL,
+                end_time TEXT NOT NULL,
+                PRIMARY KEY (entry_id, original_date)
+            )"""
+        )
+        init_graph(conn)
         conn.commit()

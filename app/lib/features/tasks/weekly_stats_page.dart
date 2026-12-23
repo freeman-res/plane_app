@@ -1,12 +1,20 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../ui/app_theme.dart';
 import 'task.dart';
 import '../projects/project.dart';
 
-/// A weekly view of deadlines. Completion is measured among tasks due this week.
+/// Deadlines and actual completions can fall in different weeks.
 class WeeklyStatsPage extends StatefulWidget {
-  const WeeklyStatsPage({super.key, required this.tasks, this.projectId, this.onOpenTask,
-    this.onMenu, required this.projects, this.onCreateTask});
+  const WeeklyStatsPage({
+    super.key,
+    required this.tasks,
+    this.projectId,
+    this.onOpenTask,
+    this.onMenu,
+    required this.projects,
+    this.onCreateTask,
+  });
 
   final List<Task> tasks;
   final List<Project> projects;
@@ -22,16 +30,28 @@ class WeeklyStatsPage extends StatefulWidget {
 class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
   DateTime _week = DateUtils.dateOnly(DateTime.now());
   DateTime _selectedDay = DateUtils.dateOnly(DateTime.now());
-  static const _days = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
+  static const _days = [
+    'Понедельник',
+    'Вторник',
+    'Среда',
+    'Четверг',
+    'Пятница',
+    'Суббота',
+    'Воскресенье',
+  ];
 
-  String _date(DateTime day) => '${day.day.toString().padLeft(2, '0')}.'
+  String _date(DateTime day) =>
+      '${day.day.toString().padLeft(2, '0')}.'
       '${day.month.toString().padLeft(2, '0')}';
 
   List<Task> _tasksOn(DateTime day) => widget.tasks.where((task) {
     if (widget.projectId == -1 && task.projectId != null) return false;
-    if (widget.projectId != null && widget.projectId != -1 &&
-        task.projectId != widget.projectId) return false;
-    final date = DateTime.tryParse(task.deadline ?? '') ??
+    if (widget.projectId != null &&
+        widget.projectId != -1 &&
+        task.projectId != widget.projectId)
+      return false;
+    final date =
+        DateTime.tryParse(task.deadline ?? '') ??
         DateTime.tryParse(task.startDate ?? '');
     return date != null && DateUtils.isSameDay(date, day);
   }).toList()..sort((a, b) => a.title.compareTo(b.title));
@@ -58,118 +78,416 @@ class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
     final days = List.generate(7, (i) => start.add(Duration(days: i)));
     final tasks = [for (final day in days) ..._tasksOn(day)];
     final selected = _tasksOn(_selectedDay);
-    return ListView(padding: const EdgeInsets.all(24), children: [
-      if (widget.onMenu != null)
-        Align(alignment: Alignment.centerLeft, child: IconButton(
-          onPressed: widget.onMenu, tooltip: 'Меню',
-          icon: const Icon(Icons.menu_rounded))),
-      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1180),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Сводка недели', style: theme.textTheme.headlineMedium),
-          const SizedBox(height: 8),
-          Text('Сегодня, завтра и следующие дни — задачи всех проектов',
-            style: TextStyle(color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 16),
-          Wrap(spacing: 10, runSpacing: 10,
-            crossAxisAlignment: WrapCrossAlignment.center, children: [
-              IconButton(onPressed: () => _moveWeek(-1),
-                tooltip: 'Предыдущая неделя', icon: const Icon(Icons.chevron_left)),
-              Text(_date(start) + ' — ' + _date(end),
-                style: theme.textTheme.titleMedium),
-              IconButton(onPressed: () => _moveWeek(1),
-                tooltip: 'Следующая неделя', icon: const Icon(Icons.chevron_right)),
-              TextButton(onPressed: () => setState(() {
-                _week = DateUtils.dateOnly(DateTime.now());
-                _selectedDay = _week;
-              }), child: const Text('Сегодня')),
-              if (widget.onCreateTask != null)
-                FilledButton.icon(onPressed: widget.onCreateTask,
-                  icon: const Icon(Icons.add), label: const Text('Добавить задачу')),
-            ]),
-          const SizedBox(height: 18),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            _metric(context, 'На неделе', tasks.length.toString(), Icons.event_note_rounded),
-            _metric(context, 'Выполнено',
-              tasks.where((t) => t.isDone).length.toString(), Icons.task_alt_rounded),
-            _metric(context, 'Просрочено',
-              tasks.where((t) => t.isOverdue).length.toString(), Icons.schedule_rounded),
-          ]),
-          const SizedBox(height: 20),
-          LayoutBuilder(builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final columns = width < 550 ? 1 : width < 900 ? 2 : 4;
-            return Wrap(spacing: 10, runSpacing: 10, children: [
-              for (var i = 0; i < days.length; i++)
-                SizedBox(width: (width - (columns - 1) * 10) / columns,
-                  child: _dayCard(context, days[i], _days[i])),
-            ]);
-          }),
-          const SizedBox(height: 22),
-          Text(_days[_selectedDay.weekday - 1] + ', ' + _date(_selectedDay) +
-              ' · ' + selected.length.toString() + ' задач',
-            style: theme.textTheme.titleLarge),
-          const SizedBox(height: 10),
-          if (selected.isEmpty)
-            Card(child: Padding(padding: const EdgeInsets.all(20),
-              child: Text('На этот день задач нет',
-                style: TextStyle(color: scheme.onSurfaceVariant))))
-          else for (final task in selected)
-            Padding(padding: const EdgeInsets.only(bottom: 8),
-              child: Card(child: ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                title: Text(task.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_project(task), style: TextStyle(color: scheme.primary)),
-                  Text(task.deadline == null ? 'Начало: ' + (task.startDate ?? '')
-                    : 'Дедлайн: ' + task.deadline! + (task.isOverdue ? ' · просрочено' : '')),
-                  if (task.description.trim().isNotEmpty)
-                    Text(task.description.trim(), maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
-                ]),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: widget.onOpenTask == null ? null : () => widget.onOpenTask!(task),
-              ))),
-        ])),
-    ]);
+    final completed = widget.tasks.where((task) {
+      final time = task.completedAt;
+      if (!task.isDone || time == null) return false;
+      if (widget.projectId != null &&
+          (task.projectId ?? -1) != widget.projectId)
+        return false;
+      return days.any((day) => DateUtils.isSameDay(time, day));
+    }).length;
+    return ListView(
+      padding: const EdgeInsets.all(24),
+      children: [
+        if (widget.onMenu != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: IconButton(
+              onPressed: widget.onMenu,
+              tooltip: 'Меню',
+              icon: const Icon(Icons.menu_rounded),
+            ),
+          ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1600),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Сводка недели',
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontSize: 40,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -1.2,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Сегодня, завтра и следующие дни — задачи всех проектов',
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  IconButton(
+                    onPressed: () => _moveWeek(-1),
+                    tooltip: 'Предыдущая неделя',
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text(
+                    _date(start) + ' — ' + _date(end),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => _moveWeek(1),
+                    tooltip: 'Следующая неделя',
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _week = DateUtils.dateOnly(DateTime.now());
+                      _selectedDay = _week;
+                    }),
+                    child: const Text(
+                      'Сегодня',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  if (widget.onCreateTask != null)
+                    FilledButton.icon(
+                      onPressed: widget.onCreateTask,
+                      icon: const Icon(Icons.add),
+                      label: const Text(
+                        'Добавить задачу',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 52),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 14.0;
+                  final width = constraints.maxWidth;
+                  final columns = width < 390 ? 1 : 3;
+                  final cardWidth = ((width - (columns - 1) * gap) / columns)
+                      .clamp(0.0, 260.0);
+                  return Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      _metric(
+                        context,
+                        'На неделе',
+                        tasks.length.toString(),
+                        Icons.event_note_rounded,
+                        cardWidth,
+                      ),
+                      _metric(
+                        context,
+                        'Выполнено',
+                        completed.toString(),
+                        Icons.task_alt_rounded,
+                        cardWidth,
+                      ),
+                      _metric(
+                        context,
+                        'Просрочено',
+                        tasks.where((t) => t.isOverdue).length.toString(),
+                        Icons.schedule_rounded,
+                        cardWidth,
+                        overdue: true,
+                      ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 26),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  const gap = 14.0;
+                  final width = constraints.maxWidth;
+                  final columns = width < 500
+                      ? 1
+                      : width < 760
+                      ? 2
+                      : width < 980
+                      ? 3
+                      : 4;
+                  final cardWidth = (width - (columns - 1) * gap) / columns;
+                  // Each row has a common height, including empty days.
+                  return Column(
+                    children: [
+                      for (var first = 0; first < days.length; first += columns)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 20),
+                          child: IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (
+                                  var i = first;
+                                  i < first + columns && i < days.length;
+                                  i++
+                                ) ...[
+                                  if (i > first) const SizedBox(width: gap),
+                                  SizedBox(
+                                    width: cardWidth,
+                                    child: _dayCard(context, days[i], _days[i]),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 22),
+              Text(
+                _days[_selectedDay.weekday - 1] +
+                    ', ' +
+                    _date(_selectedDay) +
+                    ' · ' +
+                    selected.length.toString() +
+                    ' задач',
+                style: theme.textTheme.titleLarge,
+              ),
+              const SizedBox(height: 10),
+              if (selected.isEmpty)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text(
+                      'На этот день задач нет',
+                      style: TextStyle(color: scheme.onSurfaceVariant),
+                    ),
+                  ),
+                )
+              else
+                for (final task in selected)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Card(
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 8,
+                        ),
+                        title: Text(
+                          task.title,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: task.isOverdue
+                                ? _overdueColor(context)
+                                : scheme.onSurface,
+                          ),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _project(task),
+                              style: TextStyle(color: scheme.primary),
+                            ),
+                            Text(
+                              task.deadline == null
+                                  ? 'Начало: ' + (task.startDate ?? '')
+                                  : 'Дедлайн: ' +
+                                        task.deadline! +
+                                        (task.isOverdue ? ' · просрочено' : ''),
+                              style: TextStyle(
+                                color: task.isOverdue
+                                    ? _overdueColor(context)
+                                    : scheme.onSurfaceVariant,
+                              ),
+                            ),
+                            if (task.description.trim().isNotEmpty)
+                              Text(
+                                task.description.trim(),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                          ],
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: widget.onOpenTask == null
+                            ? null
+                            : () => widget.onOpenTask!(task),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
+
+  Color _overdueColor(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+      ? const Color(0xFFFF8196)
+      : const Color(0xFFB73548);
 
   Widget _dayCard(BuildContext context, DateTime day, String name) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final tasks = _tasksOn(day);
+    final today = DateUtils.isSameDay(day, DateTime.now());
     final selected = DateUtils.isSameDay(day, _selectedDay);
-    return Card(color: selected ? scheme.primaryContainer : scheme.surface,
-      child: InkWell(onTap: () => setState(() => _selectedDay = day),
-        borderRadius: BorderRadius.circular(12),
-        child: Padding(padding: const EdgeInsets.all(15),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text(name + ', ' + _date(day),
-                style: const TextStyle(fontWeight: FontWeight.w700))),
-              CircleAvatar(radius: 15, backgroundColor: scheme.primary,
-                child: Text(tasks.length.toString(),
-                  style: TextStyle(color: scheme.onPrimary))),
-            ]),
-            const SizedBox(height: 10),
-            if (tasks.isEmpty) Text('Задач нет',
-              style: TextStyle(color: scheme.onSurfaceVariant)),
-            for (final task in tasks.take(3))
-              Text('• ' + task.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-            if (tasks.length > 3)
-              Text('И ещё ' + (tasks.length - 3).toString()),
-            const SizedBox(height: 8),
-            Text('Показать задачи →',
-              style: TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)),
-          ]))));
+    final background = today
+        ? (dark ? const Color(0xFF223019) : const Color(0xFFE9F4D9))
+        : scheme.surface;
+    final border = today
+        ? (dark ? AppTheme.lime : scheme.primary)
+        : selected
+        ? scheme.primary
+        : scheme.outlineVariant;
+    final foreground = scheme.onSurface;
+
+    return Card(
+      color: background,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: border, width: today ? 1.8 : 1),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => setState(() => _selectedDay = day),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 164),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$name, ${_date(day)}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: tasks.isEmpty
+                          ? (dark
+                                ? const Color(0xFF343E36)
+                                : scheme.surfaceContainerHighest)
+                          : AppTheme.lime,
+                      child: Text(
+                        '${tasks.length}',
+                        style: TextStyle(
+                          color: tasks.isEmpty
+                              ? scheme.onSurfaceVariant
+                              : AppTheme.ink,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                if (tasks.isEmpty)
+                  Text(
+                    'Задач нет',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                for (final task in tasks.take(3))
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text(
+                      '• ${task.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: task.isOverdue
+                            ? _overdueColor(context)
+                            : foreground,
+                      ),
+                    ),
+                  ),
+                if (tasks.length > 3)
+                  Text(
+                    'И ещё ${tasks.length - 3}',
+                    style: TextStyle(color: scheme.onSurfaceVariant),
+                  ),
+                if (tasks.isNotEmpty) ...[
+                  const Spacer(),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Показать задачи →',
+                    style: TextStyle(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
-  Widget _metric(BuildContext context, String label, String value, IconData icon) {
-    final scheme = Theme.of(context).colorScheme;
-    return SizedBox(width: 188, child: Card(child: Padding(
-      padding: const EdgeInsets.all(16), child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: scheme.primary), const SizedBox(height: 14),
-          Text(value, style: Theme.of(context).textTheme.headlineMedium),
-          Text(label, style: TextStyle(color: scheme.onSurfaceVariant)),
-        ]))));
+  Widget _metric(
+    BuildContext context,
+    String label,
+    String value,
+    IconData icon,
+    double width, {
+    bool overdue = false,
+  }) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final accent = overdue ? _overdueColor(context) : scheme.primary;
+    return SizedBox(
+      width: width,
+      child: Card(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: scheme.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 28, color: accent),
+              const SizedBox(height: 16),
+              Text(
+                value,
+                style: theme.textTheme.headlineMedium?.copyWith(
+                  fontSize: 40,
+                  height: 1.1,
+                  fontWeight: FontWeight.w800,
+                  color: overdue ? accent : scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: 15,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
