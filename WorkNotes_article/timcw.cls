@@ -128,7 +128,7 @@
 }
 
 % "Глава 1." перед названием в оглавлении
-\renewcommand{\cftchapaftersnum}{.\ }
+\@ifpackageloaded{misccorr}{\renewcommand{\cftchapaftersnum}{}}{\renewcommand{\cftchapaftersnum}{.\ }}
 \renewcommand{\cftchappresnum}{Глава~} % префикс
 %\renewcommand{\cftchapaftersnum}{.\ }  % точка после номера
 

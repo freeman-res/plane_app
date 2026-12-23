@@ -16,16 +16,27 @@
 \renewcommand{\thefigure}{Б.\arabic{figure}}
 \renewcommand{\theHfigure}{B.\arabic{figure}}
 \setcounter{figure}{0}
-\begin{center}\textbf{Приложение Б. Мобильный интерфейс WorkNotes}\end{center}
+\begin{center}\textbf{Приложение Б. Работа с задачами на Android}\end{center}
 
-Оба экрана получены при тестовом запуске виджетов Flutter в компоновке Android шириной 412 логических пикселей. Использован тот же учебный набор данных, что и в приложении А.
+На смартфоне в сводке за 14--20 декабря показаны шесть задач. Для воскресенья, 20 декабря, открыты две карточки. Обе входят в перечень четырёх просроченных задач за неделю.
 
 \noindent\begin{minipage}{\linewidth}\centering\singlespacing\makeatletter\def\@captype{figure}\makeatother
-\includegraphics[width=.43\linewidth]{figures/phone.png}\hspace{.045\linewidth}
-\includegraphics[width=.43\linewidth]{figures/phoneTree.png}
-\caption{Сводка недели и дерево задач на узком экране}\label{fig:tree}
+\includegraphics[width=.426\linewidth]{figures/android_week.png}\hspace{.045\linewidth}
+\includegraphics[width=.426\linewidth]{figures/android_board.png}
+\caption{Сводка недели и вкладка «В работе» на смартфоне}\label{fig:mobileboard}
 \end{minipage}\par\smallskip
 
-Слева в сводке учтены шесть задач двух проектов. Справа для задачи «Подготовить сеялку» учитываются только четыре её потомка. Получение детали относится к другому проекту и влияет на блокировку, но в счётчик потомков не входит.
+На обоих экранах видна задача «Разместить узлы». На доске она по-прежнему в работе, хотя её единственная подзадача выполнена. Для «Собрать экран карты» счётчик показывает одно выполненное действие из трёх.
 
+\clearpage
+\begin{center}\textbf{Приложение Б (продолжение). Карта и аналитика}\end{center}
 
+В режиме «Граф» на карте отображаются 30 узлов и 37 связей. В число узлов входят проекты, задачи и заметки. Для просмотра отдельной ветки пользователь может изменить масштаб или выбрать другой режим.
+
+\noindent\begin{minipage}{\linewidth}\centering\singlespacing\makeatletter\def\@captype{figure}\makeatother
+\includegraphics[width=.426\linewidth]{figures/android_map.png}\hspace{.045\linewidth}
+\includegraphics[width=.426\linewidth]{figures/android_month.png}
+\caption{Карта связей и месячная аналитика на Android}\label{fig:mobilemonth}
+\end{minipage}\par\smallskip
+
+В декабре 2026 года создано 13 задач, в плане числятся 12, выполнены две и просрочены шесть. Эти показатели пересекаются. Например, задача может быть создана и завершена в одном месяце. Суммировать значения четырёх счётчиков для определения числа задач нельзя.
