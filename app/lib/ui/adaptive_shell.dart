@@ -1,3 +1,5 @@
+import '../mobile/android_ui.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'app_theme.dart';
@@ -27,16 +29,31 @@ class AppAdaptiveShell extends StatelessWidget {
 
   static const destinations =
       <({String label, IconData icon, IconData active})>[
-        (label: 'Сводка', icon: Icons.dashboard_outlined,
-          active: Icons.dashboard_rounded),
-        (label: 'План', icon: Icons.calendar_view_week_outlined,
-          active: Icons.calendar_view_week_rounded),
-        (label: 'Задачи', icon: Icons.checklist_rounded,
-          active: Icons.task_alt_rounded),
-        (label: 'Заметки', icon: Icons.sticky_note_2_outlined,
-          active: Icons.sticky_note_2_rounded),
-        (label: 'Ещё', icon: Icons.more_horiz_rounded,
-          active: Icons.more_horiz_rounded),
+        (
+          label: 'Сводка',
+          icon: Icons.dashboard_outlined,
+          active: Icons.dashboard_rounded,
+        ),
+        (
+          label: 'План',
+          icon: Icons.calendar_view_week_outlined,
+          active: Icons.calendar_view_week_rounded,
+        ),
+        (
+          label: 'Задачи',
+          icon: Icons.checklist_rounded,
+          active: Icons.task_alt_rounded,
+        ),
+        (
+          label: 'Заметки',
+          icon: Icons.sticky_note_2_outlined,
+          active: Icons.sticky_note_2_rounded,
+        ),
+        (
+          label: 'Ещё',
+          icon: Icons.more_horiz_rounded,
+          active: Icons.more_horiz_rounded,
+        ),
       ];
 
   @override
@@ -52,6 +69,7 @@ class AppAdaptiveShell extends StatelessWidget {
         floatingActionButton: phone ? floatingActionButton : null,
         bottomNavigationBar: phone
             ? NavigationBar(
+                height: androidUI ? 66 : null,
                 selectedIndex: selectedIndex,
                 onDestinationSelected: onSelect,
                 destinations: [
@@ -89,7 +107,12 @@ class AppAdaptiveShell extends StatelessWidget {
                   duration: AppMotion.effective(context, AppMotion.switchView),
                   switchInCurve: AppMotion.curve,
                   switchOutCurve: AppMotion.curve,
-                  child: KeyedSubtree(key: ValueKey(sectionKey), child: body),
+                  child: KeyedSubtree(
+                    key: ValueKey(sectionKey),
+                    child: androidUI
+                        ? SafeArea(bottom: !phone, child: body)
+                        : body,
+                  ),
                 ),
               ),
             ),

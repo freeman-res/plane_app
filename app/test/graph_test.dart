@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'dart:io';
 
 import 'package:worknotes/features/graph/graph_positions.dart';
@@ -146,6 +147,28 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Android: скрытие и возврат инструментов карты', (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    try {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await mount(tester, []);
+      await tester.tap(find.byTooltip('Инструменты карты'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('История по дням'), findsOneWidget);
+      await tester.tap(find.byTooltip('Скрыть панели'));
+      await tester.pumpAndSettle();
+      expect(find.text('Карта связей'), findsNothing);
+      await tester.tap(find.byTooltip('Вернуть панели'));
+      await tester.pumpAndSettle();
+      expect(find.text('Карта связей'), findsOneWidget);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('rotate, zoom, reset and switch layout without API writes', (
     tester,

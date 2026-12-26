@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project.dart';
@@ -290,10 +292,14 @@ class _TaskDialogState extends State<TaskDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
+      insetPadding: androidUI ? const EdgeInsets.all(8) : null,
       scrollable: true,
       title: Text(
-        widget.parentTitle != null ? 'Новая подзадача' :
-        widget.task == null ? 'Новая задача' : 'Редактировать задачу',
+        widget.parentTitle != null
+            ? 'Новая подзадача'
+            : widget.task == null
+            ? 'Новая задача'
+            : 'Редактировать задачу',
       ),
       content: SizedBox(
         width: 420,
@@ -303,8 +309,10 @@ class _TaskDialogState extends State<TaskDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.parentTitle != null)
-                Padding(padding: const EdgeInsets.only(bottom: 12),
-                  child: Text('В задаче «${widget.parentTitle}»')),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text('В задаче «${widget.parentTitle}»'),
+                ),
               TextFormField(
                 controller: _titleController,
                 autofocus: true,

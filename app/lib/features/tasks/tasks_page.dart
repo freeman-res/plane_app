@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
@@ -35,14 +37,22 @@ import 'template_dialog.dart';
 import '../schedule/occurrence_actions.dart';
 import 'timeline_period.dart';
 
-
 const _muted = Color(0xFF64726A);
 const _blue = Color(0xFF395D00);
 const _line = Color(0xFFDAE0DB);
 const _navy = Color(0xFF0A100D);
 const _navMuted = Color(0xFFB3BFB5);
 
-enum _TaskView { graph, board, list, monthly, matrix, moscow, calendar, timeline }
+enum _TaskView {
+  graph,
+  board,
+  list,
+  monthly,
+  matrix,
+  moscow,
+  calendar,
+  timeline,
+}
 
 class TasksPage extends StatefulWidget {
   const TasksPage({super.key});
@@ -77,6 +87,7 @@ class _TasksPageState extends State<TasksPage> {
   String? _priorityFilter;
   String? _tagFilter;
   bool _overdueOnly = false;
+  int _lane = 0;
   bool _filtersExpanded = false;
   int _taskRequest = 0;
   Timer? _midnightRefresh;
@@ -182,7 +193,10 @@ class _TasksPageState extends State<TasksPage> {
           _tasks = tasks;
           _progress = descendantProgress(
             {for (final task in tasks) task.id: task.isDone},
-            {for (final task in tasks) if (task.parentId != null) task.id: task.parentId!},
+            {
+              for (final task in tasks)
+                if (task.parentId != null) task.id: task.parentId!,
+            },
           );
           _trashTasks = trashTasks;
           _filteredTasks = filtered;
@@ -452,7 +466,9 @@ class _TasksPageState extends State<TasksPage> {
     Task? parent,
     int? graphProjectId,
   }) async {
-    final defaultProject = _sectionKey == 'graph' ? graphProjectId : _selectedProjectId;
+    final defaultProject = _sectionKey == 'graph'
+        ? graphProjectId
+        : _selectedProjectId;
     final draft = await showDialog<TaskDraft>(
       context: context,
       builder: (context) => TaskDialog(
@@ -460,7 +476,9 @@ class _TasksPageState extends State<TasksPage> {
         parentTitle: parent?.title,
         selectedProjectId: parent != null
             ? parent.projectId
-            : (defaultProject ?? 0) > 0 ? defaultProject : null,
+            : (defaultProject ?? 0) > 0
+            ? defaultProject
+            : null,
         selectedStatus: status,
       ),
     );
@@ -681,10 +699,18 @@ class _TasksPageState extends State<TasksPage> {
   Future<void> _graphNote(int id) async {
     final note = await _api.getNote(id);
     if (!mounted) return;
-    await Navigator.push<bool>(context, AppPageRoute(builder: (_) => NoteEditor(
-      api: _api, projects: _projects, tasks: _tasks, note: note,
-      onTasksChanged: _loadTasks,
-    )));
+    await Navigator.push<bool>(
+      context,
+      AppPageRoute(
+        builder: (_) => NoteEditor(
+          api: _api,
+          projects: _projects,
+          tasks: _tasks,
+          note: note,
+          onTasksChanged: _loadTasks,
+        ),
+      ),
+    );
   }
 
   void _openPlanningView(_TaskView view, bool drawer) {
@@ -788,7 +814,8 @@ class _TasksPageState extends State<TasksPage> {
     if (_statsMode) return 0;
     if (_scheduleMode) return 1;
     if (_notesMode) return 3;
-    if (_trashMode || _view == _TaskView.graph ||
+    if (_trashMode ||
+        _view == _TaskView.graph ||
         _view == _TaskView.matrix ||
         _view == _TaskView.moscow ||
         _view == _TaskView.monthly)
@@ -1271,250 +1298,278 @@ class _TasksPageState extends State<TasksPage> {
   Widget _sidebar(bool drawer) {
     return SizedBox(
       width: 252,
-      child: Material(color: _navy,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(15, 22, 15, 18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Flexible(child:FittedBox(fit:BoxFit.scaleDown,
-                    child:Text('WorkNotes',style:TextStyle(fontSize:26,fontWeight:FontWeight.w900,color:Colors.white,letterSpacing:-1.3)))),
-                  const SizedBox(width:5),
-                  const ColoredBox(color: AppTheme.lime,child:SizedBox.square(dimension:10)),
-                  const SizedBox(width:8),
-                  if(ThemePreference.of(context) case final preference?)
-                    PopupMenuButton<ThemeMode>(
-                      tooltip:'Тема оформления',
-                      initialValue:preference.value,
-                      icon:Icon(switch(preference.value){
-                        ThemeMode.system=>Icons.brightness_auto_outlined,
-                        ThemeMode.light=>Icons.light_mode_outlined,
-                        ThemeMode.dark=>Icons.dark_mode_outlined,
-                      },color:Colors.white),
-                      onSelected:(mode)=>preference.value=mode,
-                      itemBuilder:(_)=>const [
-                        PopupMenuItem(value:ThemeMode.system,child:Text('Как в системе')),
-                        PopupMenuItem(value:ThemeMode.light,child:Text('Светлая')),
-                        PopupMenuItem(value:ThemeMode.dark,child:Text('Тёмная')),
-                      ],
+      child: Material(
+        color: _navy,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 22, 15, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'WorkNotes',
+                          style: TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.w900,
+                            color: Colors.white,
+                            letterSpacing: -1.3,
+                          ),
+                        ),
+                      ),
                     ),
-                ],
-              ),
-              _sidebarMonth(drawer),
-              Expanded(
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'РАБОЧЕЕ ПРОСТРАНСТВО',
-                        style: TextStyle(
-                          color: _navMuted,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1.15,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      _navigationRow(
-                        'Сводка недели',
-                        Icons.dashboard_outlined,
-                        _statsMode,
-                        null,
-                        () => _openStats(drawer),
-                      ),
-                      _navigationRow(
-                        'План по дням',
-                        Icons.calendar_view_week_rounded,
-                        _scheduleMode,
-                        null,
-                        () => _openSchedule(drawer),
-                      ),
-                      _navigationRow(
-                        'Все задачи',
-                        Icons.grid_view_rounded,
-                        !_notesMode &&
-                            !_scheduleMode &&
-                            !_trashMode &&
-                            !_statsMode &&
-                            (_view == _TaskView.board ||
-                                _view == _TaskView.list) &&
-                            _selectedProjectId == null &&
-                            !_overdueOnly,
-                        _tasks.length,
-                        () => _selectProject(null, drawer),
-                      ),
-                      _navigationRow(
-                        'Карта связей',
-                        Icons.hub_outlined,
-                        _sectionKey == 'graph',
-                        null,
-                        () => _openGraph(drawer),
-                      ),
-                      _navigationRow(
-                        'Заметки',
-                        Icons.sticky_note_2_outlined,
-                        _notesMode,
-                        null,
-                        () => _openNotes(drawer),
-                      ),
-                      ExpansionTile(
-                        initiallyExpanded: _analyticsExpanded,
-                        onExpansionChanged: (expanded) =>
-                            setState(() => _analyticsExpanded = expanded),
-                        tilePadding: const EdgeInsets.symmetric(horizontal: 10),
-                        iconColor: const Color(0xFFB4FA16),
-                        collapsedIconColor: _navMuted,
-                        leading: const Icon(
-                          Icons.grid_4x4_outlined,
-                          color: _navMuted,
-                        ),
-                        title: const Text(
-                          'Аналитика',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                        children: [
-                          _navigationRow(
-                            'Аналитика за месяц',
-                            Icons.insights_outlined,
-                            !_scheduleMode &&
-                                !_notesMode &&
-                                !_trashMode &&
-                                !_statsMode &&
-                                _view == _TaskView.monthly,
-                            null,
-                            () => _openMonthlyAnalytics(null, drawer),
+                    const SizedBox(width: 5),
+                    const ColoredBox(
+                      color: AppTheme.lime,
+                      child: SizedBox.square(dimension: 10),
+                    ),
+                    const SizedBox(width: 8),
+                    if (ThemePreference.of(context) case final preference?)
+                      PopupMenuButton<ThemeMode>(
+                        tooltip: 'Тема оформления',
+                        initialValue: preference.value,
+                        icon: Icon(switch (preference.value) {
+                          ThemeMode.system => Icons.brightness_auto_outlined,
+                          ThemeMode.light => Icons.light_mode_outlined,
+                          ThemeMode.dark => Icons.dark_mode_outlined,
+                        }, color: Colors.white),
+                        onSelected: (mode) => preference.value = mode,
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(
+                            value: ThemeMode.system,
+                            child: Text('Как в системе'),
                           ),
-                          _navigationRow(
-                            'Матрица Эйзенхауэра',
+                          PopupMenuItem(
+                            value: ThemeMode.light,
+                            child: Text('Светлая'),
+                          ),
+                          PopupMenuItem(
+                            value: ThemeMode.dark,
+                            child: Text('Тёмная'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+                _sidebarMonth(drawer),
+                Expanded(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'РАБОЧЕЕ ПРОСТРАНСТВО',
+                          style: TextStyle(
+                            color: _navMuted,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.15,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _navigationRow(
+                          'Сводка недели',
+                          Icons.dashboard_outlined,
+                          _statsMode,
+                          null,
+                          () => _openStats(drawer),
+                        ),
+                        _navigationRow(
+                          'План по дням',
+                          Icons.calendar_view_week_rounded,
+                          _scheduleMode,
+                          null,
+                          () => _openSchedule(drawer),
+                        ),
+                        _navigationRow(
+                          'Все задачи',
+                          Icons.grid_view_rounded,
+                          !_notesMode &&
+                              !_scheduleMode &&
+                              !_trashMode &&
+                              !_statsMode &&
+                              (_view == _TaskView.board ||
+                                  _view == _TaskView.list) &&
+                              _selectedProjectId == null &&
+                              !_overdueOnly,
+                          _tasks.length,
+                          () => _selectProject(null, drawer),
+                        ),
+                        _navigationRow(
+                          'Карта связей',
+                          Icons.hub_outlined,
+                          _sectionKey == 'graph',
+                          null,
+                          () => _openGraph(drawer),
+                        ),
+                        _navigationRow(
+                          'Заметки',
+                          Icons.sticky_note_2_outlined,
+                          _notesMode,
+                          null,
+                          () => _openNotes(drawer),
+                        ),
+                        ExpansionTile(
+                          initiallyExpanded: _analyticsExpanded,
+                          onExpansionChanged: (expanded) =>
+                              setState(() => _analyticsExpanded = expanded),
+                          tilePadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                          ),
+                          iconColor: const Color(0xFFB4FA16),
+                          collapsedIconColor: _navMuted,
+                          leading: const Icon(
                             Icons.grid_4x4_outlined,
-                            !_scheduleMode &&
-                                !_notesMode &&
-                                !_trashMode &&
-                                !_statsMode &&
-                                _view == _TaskView.matrix,
-                            null,
-                            () => _openPlanningView(_TaskView.matrix, drawer),
+                            color: _navMuted,
                           ),
-                          _navigationRow(
-                            'MoSCoW',
-                            Icons.category_outlined,
-                            !_scheduleMode &&
-                                !_notesMode &&
-                                !_trashMode &&
-                                !_statsMode &&
-                                _view == _TaskView.moscow,
-                            null,
-                            () => _openPlanningView(_TaskView.moscow, drawer),
+                          title: const Text(
+                            'Аналитика',
+                            style: TextStyle(color: Colors.white),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 28),
-                      Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'ПРОЕКТЫ',
-                              style: TextStyle(
-                                color: _navMuted,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.15,
-                              ),
+                          children: [
+                            _navigationRow(
+                              'Аналитика за месяц',
+                              Icons.insights_outlined,
+                              !_scheduleMode &&
+                                  !_notesMode &&
+                                  !_trashMode &&
+                                  !_statsMode &&
+                                  _view == _TaskView.monthly,
+                              null,
+                              () => _openMonthlyAnalytics(null, drawer),
                             ),
-                          ),
-                          IconButton(
-                            tooltip: 'Новый проект · Ctrl+Shift+P',
-                            onPressed: _saving ? null : _createProject,
-                            icon: const Icon(
-                              Icons.add_rounded,
-                              color: Color(0xFFB4FA16),
+                            _navigationRow(
+                              'Матрица Эйзенхауэра',
+                              Icons.grid_4x4_outlined,
+                              !_scheduleMode &&
+                                  !_notesMode &&
+                                  !_trashMode &&
+                                  !_statsMode &&
+                                  _view == _TaskView.matrix,
+                              null,
+                              () => _openPlanningView(_TaskView.matrix, drawer),
                             ),
-                          ),
-                        ],
-                      ),
-                      _projects.isEmpty
-                          ? const Padding(
-                              padding: EdgeInsets.only(top: 14),
+                            _navigationRow(
+                              'MoSCoW',
+                              Icons.category_outlined,
+                              !_scheduleMode &&
+                                  !_notesMode &&
+                                  !_trashMode &&
+                                  !_statsMode &&
+                                  _view == _TaskView.moscow,
+                              null,
+                              () => _openPlanningView(_TaskView.moscow, drawer),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 28),
+                        Row(
+                          children: [
+                            const Expanded(
                               child: Text(
-                                'Здесь появятся ваши проекты',
+                                'ПРОЕКТЫ',
                                 style: TextStyle(
                                   color: _navMuted,
-                                  fontSize: 13,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.15,
                                 ),
                               ),
-                            )
-                          : Column(
-                              children: [
-                                for (final project in _projects)
-                                  _navigationRow(
-                                    project.name,
-                                    Icons.folder_outlined,
-                                    !_notesMode &&
-                                        !_scheduleMode &&
-                                        !_trashMode &&
-                                        !_statsMode &&
-                                        (_view == _TaskView.board ||
-                                            _view == _TaskView.list) &&
-                                        _view != _TaskView.matrix &&
-                                        _view != _TaskView.moscow &&
-                                        _selectedProjectId == project.id,
-                                    _tasks
-                                        .where(
-                                          (task) =>
-                                              task.projectId == project.id,
-                                        )
-                                        .length,
-                                    () => _selectProject(project.id, drawer),
-                                    accent: _projectAccent(project.id),
-                                    trailing: PopupMenuButton<String>(
-                                      tooltip: 'Действия с проектом',
-                                      icon: const Icon(
-                                        Icons.more_vert_rounded,
-                                        size: 18,
-                                        color: _navMuted,
-                                      ),
-                                      onSelected: (value) {
-                                        if (value == 'delete')
-                                          _deleteProject(project);
-                                      },
-                                      itemBuilder: (_) => const [
-                                        PopupMenuItem(
-                                          value: 'delete',
-                                          child: Text('Удалить проект'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
                             ),
-                    ],
+                            IconButton(
+                              tooltip: 'Новый проект · Ctrl+Shift+P',
+                              onPressed: _saving ? null : _createProject,
+                              icon: const Icon(
+                                Icons.add_rounded,
+                                color: Color(0xFFB4FA16),
+                              ),
+                            ),
+                          ],
+                        ),
+                        _projects.isEmpty
+                            ? const Padding(
+                                padding: EdgeInsets.only(top: 14),
+                                child: Text(
+                                  'Здесь появятся ваши проекты',
+                                  style: TextStyle(
+                                    color: _navMuted,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              )
+                            : Column(
+                                children: [
+                                  for (final project in _projects)
+                                    _navigationRow(
+                                      project.name,
+                                      Icons.folder_outlined,
+                                      !_notesMode &&
+                                          !_scheduleMode &&
+                                          !_trashMode &&
+                                          !_statsMode &&
+                                          (_view == _TaskView.board ||
+                                              _view == _TaskView.list) &&
+                                          _view != _TaskView.matrix &&
+                                          _view != _TaskView.moscow &&
+                                          _selectedProjectId == project.id,
+                                      _tasks
+                                          .where(
+                                            (task) =>
+                                                task.projectId == project.id,
+                                          )
+                                          .length,
+                                      () => _selectProject(project.id, drawer),
+                                      accent: _projectAccent(project.id),
+                                      trailing: PopupMenuButton<String>(
+                                        tooltip: 'Действия с проектом',
+                                        icon: const Icon(
+                                          Icons.more_vert_rounded,
+                                          size: 18,
+                                          color: _navMuted,
+                                        ),
+                                        onSelected: (value) {
+                                          if (value == 'delete')
+                                            _deleteProject(project);
+                                        },
+                                        itemBuilder: (_) => const [
+                                          PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('Удалить проект'),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                ],
+                              ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const Divider(color: Color(0xFF37433A)),
-              _navigationRow(
-                'Корзина',
-                Icons.delete_outline_rounded,
-                _trashMode,
-                _trashTasks.length,
-                () => _openTrash(drawer),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 10),
-                child: Text(
-                  'Место для ваших идей и дел',
-                  style: TextStyle(color: _navMuted, fontSize: 12),
+                const Divider(color: Color(0xFF37433A)),
+                _navigationRow(
+                  'Корзина',
+                  Icons.delete_outline_rounded,
+                  _trashMode,
+                  _trashTasks.length,
+                  () => _openTrash(drawer),
                 ),
-              ),
-            ],
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Text(
+                    'Место для ваших идей и дел',
+                    style: TextStyle(color: _navMuted, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 
   Color _projectAccent(int id) => const [
@@ -1550,8 +1605,7 @@ class _TasksPageState extends State<TasksPage> {
                 Icon(
                   icon,
                   size: 19,
-                  color:
-                      selected ? AppTheme.ink : (accent ?? _navMuted),
+                  color: selected ? AppTheme.ink : (accent ?? _navMuted),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1709,6 +1763,183 @@ class _TasksPageState extends State<TasksPage> {
         : '${due.day.toString().padLeft(2, '0')}.'
               '${due.month.toString().padLeft(2, '0')}.'
               '${due.year}';
+    if (androidUI) {
+      Future<void> actions() async {
+        final action = await showModalBottomSheet<String>(
+          context: context,
+          useSafeArea: true,
+          showDragHandle: true,
+          isScrollControlled: true,
+          builder: (ctx) {
+            final labels = {
+              'edit': 'Редактировать',
+              'todo': 'Сделать',
+              'in_progress': 'В работе',
+              'done': 'Готово',
+              if (task.isOverdue) 'reschedule': 'Перенести срок',
+              'child': 'Добавить подзадачу',
+              'graph': 'Показать связи',
+              'checklist': 'Чек-лист',
+              'notes': 'Заметки задачи',
+              if (task.seriesId != null) 'series': 'Серия',
+              'delete': 'Удалить',
+            };
+            return SafeArea(
+              child: FractionallySizedBox(
+                heightFactor: .78,
+                child: ListView(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  children: [
+                    ListTile(
+                      title: Text(
+                        task.title,
+                        style: Theme.of(ctx).textTheme.titleLarge,
+                      ),
+                      subtitle: Text(
+                        [
+                          if (task.description.isNotEmpty) task.description,
+                          if (started != null) 'Начало: ${task.startDate}',
+                          _priorityLabel(task.priority),
+                          ...task.tags,
+                        ].join(' · '),
+                      ),
+                    ),
+                    for (final entry in labels.entries)
+                      ListTile(
+                        title: Text(entry.value),
+                        trailing: entry.key == task.status
+                            ? const Icon(Icons.check)
+                            : null,
+                        onTap: () => Navigator.pop(ctx, entry.key),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+        if (!mounted || action == null || _saving) return;
+        switch (action) {
+          case 'edit':
+            _editTask(task);
+          case 'reschedule':
+            _reschedule(task);
+          case 'child':
+            _createTask(parent: task);
+          case 'graph':
+            _openGraph(false, task.id);
+          case 'checklist':
+            _openChecklist(task);
+          case 'notes':
+            _openTaskNotes(task);
+          case 'series':
+            _showSeries(task);
+          case 'delete':
+            _deleteTask(task);
+          default:
+            if (task.status != action) _setStatus(task, action);
+        }
+      }
+
+      final meta = [
+        if (project.isNotEmpty) project.first.name,
+        if (isChild) 'Подзадача',
+        if (total > 0) 'Подзадачи $done/$total',
+        if (_view != _TaskView.board) _statusLabel(task.status),
+      ];
+      final tile = Card(
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _saving ? null : actions,
+          child: Row(
+            children: [
+              Container(
+                width: 4,
+                height: 38,
+                color: _priorityColor(task.priority),
+              ),
+              Checkbox(
+                value: task.isDone,
+                onChanged: _saving
+                    ? null
+                    : (_) => _setStatus(task, task.isDone ? 'todo' : 'done'),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        task.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          decoration: task.isDone
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                      if (dueLabel != null)
+                        Text(
+                          overdue ? 'Просрочено · $dueLabel' : dueLabel,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: overdue
+                                ? scheme.error
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      if (meta.isNotEmpty)
+                        Text(
+                          meta.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Действия с задачей',
+                onPressed: _saving ? null : actions,
+                icon: const Icon(Icons.more_horiz),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (_view != _TaskView.list) return tile;
+      return Dismissible(
+        key: ValueKey(task.id),
+        direction: _saving
+            ? DismissDirection.none
+            : DismissDirection.horizontal,
+        background: const Align(
+          alignment: Alignment.centerLeft,
+          child: Icon(Icons.edit),
+        ),
+        secondaryBackground: const Align(
+          alignment: Alignment.centerRight,
+          child: Icon(Icons.more_horiz),
+        ),
+        confirmDismiss: (direction) async {
+          if (direction == DismissDirection.startToEnd) {
+            _editTask(task);
+          } else {
+            actions();
+          }
+          return false;
+        },
+        child: tile,
+      );
+    }
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(10, 12, 7, 12),
@@ -1784,8 +2015,15 @@ class _TasksPageState extends State<TasksPage> {
                       children: [
                         if (isChild || total > 0)
                           ActionChip(
-                            avatar: const Icon(Icons.account_tree_outlined, size: 16),
-                            label: Text(total == 0 ? 'Подзадача' : 'Подзадачи · $done/$total'),
+                            avatar: const Icon(
+                              Icons.account_tree_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              total == 0
+                                  ? 'Подзадача'
+                                  : 'Подзадачи · $done/$total',
+                            ),
                             onPressed: () => _openGraph(false, task.id),
                           ),
                         if (task.seriesId != null)
@@ -1954,7 +2192,9 @@ class _TasksPageState extends State<TasksPage> {
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Theme.of(context).colorScheme.surfaceContainerLow,
-          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outlineVariant,
+          ),
           borderRadius: BorderRadius.circular(14),
         ),
         child: Column(
@@ -1974,7 +2214,6 @@ class _TasksPageState extends State<TasksPage> {
                     child: Text(
                       title,
                       style: const TextStyle(
-                        
                         fontWeight: FontWeight.w800,
                         fontSize: 14,
                       ),
@@ -2049,7 +2288,9 @@ class _TasksPageState extends State<TasksPage> {
             : Theme.of(context).colorScheme.surface,
       ),
       foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.selected) ? AppTheme.ink : Theme.of(context).colorScheme.onSurfaceVariant,
+        (states) => states.contains(WidgetState.selected)
+            ? AppTheme.ink
+            : Theme.of(context).colorScheme.onSurfaceVariant,
       ),
       shape: WidgetStatePropertyAll(
         RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
@@ -2089,7 +2330,11 @@ class _TasksPageState extends State<TasksPage> {
     final inProgress = tasks
         .where((task) => task.status == 'in_progress')
         .toList();
-    final padding = mobile ? 18.0 : 32.0;
+    final padding = androidUI
+        ? 12.0
+        : mobile
+        ? 18.0
+        : 32.0;
     final available = width - 2 * padding;
     final toolbarWidth = available - 32;
     final columnWidth = mobile
@@ -2101,376 +2346,496 @@ class _TasksPageState extends State<TasksPage> {
         if (_loading) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: ListView(
-            padding: EdgeInsets.fromLTRB(padding, 26, padding, 32),
+            padding: EdgeInsets.fromLTRB(
+              padding,
+              androidUI ? 4 : 26,
+              padding,
+              androidUI ? 96 : 32,
+            ),
             children: [
-              if (mobile)
-                Builder(
-                  builder: (context) => Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Открыть проекты',
-                      onPressed: () => Scaffold.of(context).openDrawer(),
-                      icon: const Icon(Icons.menu_rounded),
+              if (androidUI) ...[
+                MobileHeader(
+                  _pageTitle,
+                  menu: mobile
+                      ? () => _shellKey.currentState?.openDrawer()
+                      : null,
+                  actions: [
+                    if (_view == _TaskView.board)
+                      IconButton(
+                        tooltip: 'Новая задача',
+                        onPressed: _saving
+                            ? null
+                            : () => _createTask(
+                                status: const [
+                                  'todo',
+                                  'in_progress',
+                                  'done',
+                                ][_lane],
+                              ),
+                        icon: const Icon(Icons.add_circle),
+                      ),
+                    IconButton(
+                      tooltip: 'Обновить',
+                      onPressed: _loading || _saving ? null : _refresh,
+                      icon: const Icon(Icons.refresh),
                     ),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              Text(
-                _pageTitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: mobile ? 24 : 28,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '${tasks.length} задач · ${done.length} выполнено',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-              if (_selectedProjectId != null &&
-                  _selectedProjectId! > 0 &&
-                  (_view == _TaskView.board || _view == _TaskView.list))
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilledButton.tonalIcon(
+                    IconButton(
+                      tooltip: 'Фильтры и сортировка',
                       onPressed: () =>
-                          _openMonthlyAnalytics(_selectedProjectId, false),
-                      icon: const Icon(Icons.insights_outlined),
-                      label: const Text('Аналитика проекта за месяц'),
+                          setState(() => _filtersExpanded = !_filtersExpanded),
+                      icon: Icon(
+                        _filtersExpanded ? Icons.close : Icons.tune,
+                        color: _hasFilters ? scheme.primary : null,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              const SizedBox(height: 16),
-              if (!_notesMode &&
-                  !_scheduleMode &&
-                  !_trashMode &&
-                  !_statsMode &&
-                  _view != _TaskView.matrix &&
-                  _view != _TaskView.moscow)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FilterChip(
-                    avatar: Icon(
-                      Icons.inbox_outlined,
-                      size: 20,
-                      color: _selectedProjectId == -1 ? Colors.white : _blue,
-                    ),
-                    label: Text(
-                      _selectedProjectId == -1
-                          ? 'Только задачи без проекта'
-                          : 'Показать задачи без проекта',
-                    ),
-                    selected: _selectedProjectId == -1,
-                    showCheckmark: true,
-                    checkmarkColor: Colors.white,
-                    backgroundColor: const Color(0xFFE9F5D6),
-                    selectedColor: _blue,
-                    side: const BorderSide(color: _blue, width: 1.5),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    labelStyle: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: _selectedProjectId == -1 ? Colors.white : _blue,
-                    ),
-                    onSelected: (selected) =>
-                        _selectProject(selected ? -1 : null, false),
-                  ),
-                ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: scheme.surface,
-                  border: Border.all(color: scheme.outlineVariant),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                Row(
                   children: [
-                    Wrap(
-                      spacing: 12,
-                      runSpacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        SizedBox(
-                          width: mobile ? toolbarWidth : 300,
-                          child: TextField(
-                            controller: _search,
-                            decoration: const InputDecoration(
-                              hintText: 'Поиск задач',
-                              prefixIcon: Icon(Icons.search_rounded),
-                            ),
-                          ),
+                    Expanded(
+                      child: TextField(
+                        controller: _search,
+                        decoration: const InputDecoration(
+                          isDense: true,
+                          hintText: 'Поиск задач',
+                          prefixIcon: Icon(Icons.search),
                         ),
-                        if (mobile)
-                          OutlinedButton.icon(
-                            onPressed: () => setState(
-                              () => _filtersExpanded = !_filtersExpanded,
-                            ),
-                            icon: Icon(
-                              _filtersExpanded
-                                  ? Icons.expand_less_rounded
-                                  : Icons.tune_rounded,
-                            ),
-                            label: Text(
-                              _filtersExpanded
-                                  ? 'Скрыть фильтры'
-                                  : 'Фильтры и сортировка',
-                            ),
-                          ),
-                        if (_view == _TaskView.matrix ||
-                            _view == _TaskView.moscow)
-                          OutlinedButton.icon(
-                            onPressed: () => _changeView(_TaskView.board),
-                            icon: const Icon(Icons.arrow_back_rounded),
-                            label: const Text('К задачам'),
-                          )
-                        else
-                          SizedBox(
-                            width: mobile
-                                ? toolbarWidth
-                                : (toolbarWidth < 620 ? toolbarWidth : 620.0),
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: _viewSelector(),
-                            ),
-                          ),
-                        if ((!mobile || _filtersExpanded) &&
-                            _view != _TaskView.calendar &&
-                            _view != _TaskView.timeline)
-                          SizedBox(
-                            width: 195,
-                            child: DropdownButtonFormField<String>(
-                              key: ValueKey(_sortBy),
-                              initialValue: _sortBy ?? 'none',
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Сортировка',
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 9,
-                                ),
-                              ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'none',
-                                  child: Text('По умолчанию'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'priority',
-                                  child: Text('По приоритету'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'deadline',
-                                  child: Text('По дедлайну'),
-                                ),
-                              ],
-                              onChanged: _loading
-                                  ? null
-                                  : (value) => _changeSort(
-                                      value == 'none' ? null : value,
-                                    ),
-                            ),
-                          ),
-                        if ((!mobile || _filtersExpanded) &&
-                            _view != _TaskView.calendar &&
-                            _view != _TaskView.timeline)
-                          IconButton(
-                            tooltip: _descending
-                                ? 'Обратный порядок'
-                                : 'Основной порядок',
-                            onPressed: _sortBy == null || _loading
-                                ? null
-                                : () {
-                                    setState(() => _descending = !_descending);
-                                    _loadTasks();
-                                  },
-                            icon: Icon(
-                              _descending
-                                  ? Icons.arrow_upward_rounded
-                                  : Icons.arrow_downward_rounded,
-                            ),
-                          ),
-                        if (MediaQuery.sizeOf(context).width >= 600)
-                          Tooltip(
-                            message: 'Новая задача · Ctrl+N',
-                            child: FilledButton.icon(
-                              onPressed: _saving ? null : _createTask,
-                              icon: const Icon(Icons.add_rounded),
-                              label: const Text('Новая задача'),
-                            ),
-                          ),
-                        if (!mobile || _filtersExpanded)
-                          Tooltip(
-                            message: 'Набор задач · Ctrl+Shift+N',
-                            child: TextButton.icon(
-                              onPressed: _saving ? null : _openTemplates,
-                              icon: const Icon(Icons.playlist_add_outlined),
-                              label: const Text('Набор задач'),
-                            ),
-                          ),
-                        if (_view == _TaskView.calendar ||
-                            _view == _TaskView.timeline) ...[
-                          OutlinedButton.icon(
-                            onPressed: _saving ? null : _createSchedule,
-                            icon: const Icon(Icons.event_note_outlined),
-                            label: const Text('Добавить занятие'),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Text('Показывать расписание'),
-                              const SizedBox(width: 5),
-                              Switch(
-                                value: _showSchedule,
-                                onChanged: _calendarLoading || _timelineLoading
-                                    ? null
-                                    : _toggleSchedule,
-                              ),
-                            ],
-                          ),
-                        ],
-                        IconButton(
-                          tooltip: 'Обновить',
-                          onPressed: _loading || _saving ? null : _refresh,
-                          icon: const Icon(Icons.refresh_rounded),
-                        ),
-                      ],
+                      ),
                     ),
-                    if (!mobile || _filtersExpanded) const SizedBox(height: 14),
-                    if (!mobile || _filtersExpanded)
+                    const SizedBox(width: 8),
+                    PopupMenuButton<_TaskView>(
+                      tooltip: 'Вид задач',
+                      onSelected: _changeView,
+                      itemBuilder: (_) => [
+                        for (final v in {
+                          _TaskView.board: 'Доска',
+                          _TaskView.list: 'Список',
+                          _TaskView.calendar: 'Календарь',
+                          _TaskView.timeline: 'Таймлайн',
+                        }.entries)
+                          CheckedPopupMenuItem(
+                            value: v.key,
+                            checked: v.key == _view,
+                            child: Text(v.value),
+                          ),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Row(
+                          children: [
+                            Text(switch (_view) {
+                              _TaskView.board => 'Доска',
+                              _TaskView.list => 'Список',
+                              _TaskView.calendar => 'Календарь',
+                              _TaskView.timeline => 'Таймлайн',
+                              _ => 'Вид',
+                            }),
+                            const Icon(Icons.expand_more),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_selectedProjectId != null && _selectedProjectId! > 0)
+                  TextButton(
+                    onPressed: () =>
+                        _openMonthlyAnalytics(_selectedProjectId, false),
+                    child: const Text('Аналитика проекта'),
+                  ),
+                if (_filtersExpanded || _selectedProjectId == -1)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      label: const Text('Без проекта'),
+                      selected: _selectedProjectId == -1,
+                      onSelected: (v) => _selectProject(v ? -1 : null, false),
+                    ),
+                  ),
+              ] else ...[
+                if (mobile)
+                  Builder(
+                    builder: (context) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        tooltip: 'Открыть проекты',
+                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        icon: const Icon(Icons.menu_rounded),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  _pageTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: mobile ? 24 : 28,
+                    fontWeight: FontWeight.w700,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${tasks.length} задач · ${done.length} выполнено',
+                  style: TextStyle(color: scheme.onSurfaceVariant),
+                ),
+                if (_selectedProjectId != null &&
+                    _selectedProjectId! > 0 &&
+                    (_view == _TaskView.board || _view == _TaskView.list))
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: FilledButton.tonalIcon(
+                        onPressed: () =>
+                            _openMonthlyAnalytics(_selectedProjectId, false),
+                        icon: const Icon(Icons.insights_outlined),
+                        label: const Text('Аналитика проекта за месяц'),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+                if (!_notesMode &&
+                    !_scheduleMode &&
+                    !_trashMode &&
+                    !_statsMode &&
+                    _view != _TaskView.matrix &&
+                    _view != _TaskView.moscow)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      avatar: Icon(
+                        Icons.inbox_outlined,
+                        size: 20,
+                        color: _selectedProjectId == -1 ? Colors.white : _blue,
+                      ),
+                      label: Text(
+                        _selectedProjectId == -1
+                            ? 'Только задачи без проекта'
+                            : 'Показать задачи без проекта',
+                      ),
+                      selected: _selectedProjectId == -1,
+                      showCheckmark: true,
+                      checkmarkColor: Colors.white,
+                      backgroundColor: const Color(0xFFE9F5D6),
+                      selectedColor: _blue,
+                      side: const BorderSide(color: _blue, width: 1.5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      labelStyle: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: _selectedProjectId == -1 ? Colors.white : _blue,
+                      ),
+                      onSelected: (selected) =>
+                          _selectProject(selected ? -1 : null, false),
+                    ),
+                  ),
+                const SizedBox(height: 24),
+              ],
+              if (!androidUI ||
+                  _filtersExpanded ||
+                  _view == _TaskView.calendar ||
+                  _view == _TaskView.timeline)
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: scheme.surface,
+                    border: Border.all(color: scheme.outlineVariant),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
+                        spacing: 12,
+                        runSpacing: 12,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          SizedBox(
-                            width: 158,
-                            child: DropdownButtonFormField<String>(
-                              key: ValueKey('status-\$_statusFilter'),
-                              initialValue: _statusFilter ?? 'all',
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Статус',
+                          if (!androidUI) ...[
+                            SizedBox(
+                              width: mobile ? toolbarWidth : 300,
+                              child: TextField(
+                                controller: _search,
+                                decoration: const InputDecoration(
+                                  hintText: 'Поиск задач',
+                                  prefixIcon: Icon(Icons.search_rounded),
+                                ),
                               ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'all',
-                                  child: Text('Все'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'todo',
-                                  child: Text('Сделать'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'in_progress',
-                                  child: Text('В работе'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'done',
-                                  child: Text('Готово'),
-                                ),
-                              ],
-                              onChanged: _loading
-                                  ? null
-                                  : (value) => _changeFilters(
-                                      status: value == 'all' ? null : value,
-                                      changeStatus: true,
-                                    ),
                             ),
-                          ),
-                          SizedBox(
-                            width: 158,
-                            child: DropdownButtonFormField<String>(
-                              key: ValueKey('priority-\$_priorityFilter'),
-                              initialValue: _priorityFilter ?? 'all',
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Приоритет',
+                            if (mobile)
+                              OutlinedButton.icon(
+                                onPressed: () => setState(
+                                  () => _filtersExpanded = !_filtersExpanded,
+                                ),
+                                icon: Icon(
+                                  _filtersExpanded
+                                      ? Icons.expand_less_rounded
+                                      : Icons.tune_rounded,
+                                ),
+                                label: Text(
+                                  _filtersExpanded
+                                      ? 'Скрыть фильтры'
+                                      : 'Фильтры и сортировка',
+                                ),
                               ),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'all',
-                                  child: Text('Все'),
+                            if (_view == _TaskView.matrix ||
+                                _view == _TaskView.moscow)
+                              OutlinedButton.icon(
+                                onPressed: () => _changeView(_TaskView.board),
+                                icon: const Icon(Icons.arrow_back_rounded),
+                                label: const Text('К задачам'),
+                              )
+                            else
+                              SizedBox(
+                                width: mobile
+                                    ? toolbarWidth
+                                    : (toolbarWidth < 620
+                                          ? toolbarWidth
+                                          : 620.0),
+                                child: SingleChildScrollView(
+                                  scrollDirection: Axis.horizontal,
+                                  child: _viewSelector(),
                                 ),
-                                DropdownMenuItem(
-                                  value: 'high',
-                                  child: Text('Высокий'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'medium',
-                                  child: Text('Средний'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'low',
-                                  child: Text('Низкий'),
-                                ),
-                              ],
-                              onChanged: _loading
-                                  ? null
-                                  : (value) => _changeFilters(
-                                      priority: value == 'all' ? null : value,
-                                      changePriority: true,
-                                    ),
-                            ),
-                          ),
-                          SizedBox(
-                            width: 190,
-                            child: DropdownButtonFormField<String>(
-                              key: ValueKey('tag-\$_tagFilter'),
-                              initialValue: _tagFilter ?? '',
-                              isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Тег',
                               ),
-                              items: [
-                                const DropdownMenuItem(
-                                  value: '',
-                                  child: Text('Все теги'),
-                                ),
-                                for (final tag in _availableTags)
-                                  DropdownMenuItem(
-                                    value: tag,
-                                    child: Text(tag),
+                          ],
+                          if ((!mobile || _filtersExpanded) &&
+                              _view != _TaskView.calendar &&
+                              _view != _TaskView.timeline)
+                            SizedBox(
+                              width: 195,
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey(_sortBy),
+                                initialValue: _sortBy ?? 'none',
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Сортировка',
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 9,
                                   ),
-                              ],
-                              onChanged: _loading
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'none',
+                                    child: Text('По умолчанию'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'priority',
+                                    child: Text('По приоритету'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'deadline',
+                                    child: Text('По дедлайну'),
+                                  ),
+                                ],
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => _changeSort(
+                                        value == 'none' ? null : value,
+                                      ),
+                              ),
+                            ),
+                          if ((!mobile || _filtersExpanded) &&
+                              _view != _TaskView.calendar &&
+                              _view != _TaskView.timeline)
+                            IconButton(
+                              tooltip: _descending
+                                  ? 'Обратный порядок'
+                                  : 'Основной порядок',
+                              onPressed: _sortBy == null || _loading
                                   ? null
-                                  : (value) => _changeFilters(
-                                      tag: value == '' ? null : value,
-                                      changeTag: true,
-                                    ),
+                                  : () {
+                                      setState(
+                                        () => _descending = !_descending,
+                                      );
+                                      _loadTasks();
+                                    },
+                              icon: Icon(
+                                _descending
+                                    ? Icons.arrow_upward_rounded
+                                    : Icons.arrow_downward_rounded,
+                              ),
                             ),
-                          ),
-                          FilterChip(
-                            label: const Text('Просроченные'),
-                            avatar: const Icon(
-                              Icons.warning_amber_rounded,
-                              size: 18,
+                          if (MediaQuery.sizeOf(context).width >= 600 &&
+                              (!androidUI || _view != _TaskView.board))
+                            Tooltip(
+                              message: 'Новая задача · Ctrl+N',
+                              child: FilledButton.icon(
+                                onPressed: _saving ? null : _createTask,
+                                icon: const Icon(Icons.add_rounded),
+                                label: const Text('Новая задача'),
+                              ),
                             ),
-                            selected: _overdueOnly,
-                            onSelected: _loading
-                                ? null
-                                : (value) => _changeFilters(overdue: value),
-                          ),
-                          if (_hasFilters)
-                            TextButton(
-                              onPressed: _loading ? null : _clearFilters,
-                              child: const Text('Сбросить фильтры'),
+                          if (!mobile || _filtersExpanded)
+                            Tooltip(
+                              message: 'Набор задач · Ctrl+Shift+N',
+                              child: TextButton.icon(
+                                onPressed: _saving ? null : _openTemplates,
+                                icon: const Icon(Icons.playlist_add_outlined),
+                                label: const Text('Набор задач'),
+                              ),
+                            ),
+                          if (_view == _TaskView.calendar ||
+                              _view == _TaskView.timeline) ...[
+                            OutlinedButton.icon(
+                              onPressed: _saving ? null : _createSchedule,
+                              icon: const Icon(Icons.event_note_outlined),
+                              label: const Text('Добавить занятие'),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Text('Показывать расписание'),
+                                const SizedBox(width: 5),
+                                Switch(
+                                  value: _showSchedule,
+                                  onChanged:
+                                      _calendarLoading || _timelineLoading
+                                      ? null
+                                      : _toggleSchedule,
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (!androidUI)
+                            IconButton(
+                              tooltip: 'Обновить',
+                              onPressed: _loading || _saving ? null : _refresh,
+                              icon: const Icon(Icons.refresh_rounded),
                             ),
                         ],
                       ),
-                  ],
+                      if (!mobile || _filtersExpanded)
+                        const SizedBox(height: 14),
+                      if (!mobile || _filtersExpanded)
+                        Wrap(
+                          spacing: 10,
+                          runSpacing: 10,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 158,
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey('status-\$_statusFilter'),
+                                initialValue: _statusFilter ?? 'all',
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Статус',
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'all',
+                                    child: Text('Все'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'todo',
+                                    child: Text('Сделать'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'in_progress',
+                                    child: Text('В работе'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'done',
+                                    child: Text('Готово'),
+                                  ),
+                                ],
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => _changeFilters(
+                                        status: value == 'all' ? null : value,
+                                        changeStatus: true,
+                                      ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 158,
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey('priority-\$_priorityFilter'),
+                                initialValue: _priorityFilter ?? 'all',
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Приоритет',
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'all',
+                                    child: Text('Все'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'high',
+                                    child: Text('Высокий'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'medium',
+                                    child: Text('Средний'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'low',
+                                    child: Text('Низкий'),
+                                  ),
+                                ],
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => _changeFilters(
+                                        priority: value == 'all' ? null : value,
+                                        changePriority: true,
+                                      ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 190,
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey('tag-\$_tagFilter'),
+                                initialValue: _tagFilter ?? '',
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Тег',
+                                ),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: '',
+                                    child: Text('Все теги'),
+                                  ),
+                                  for (final tag in _availableTags)
+                                    DropdownMenuItem(
+                                      value: tag,
+                                      child: Text(tag),
+                                    ),
+                                ],
+                                onChanged: _loading
+                                    ? null
+                                    : (value) => _changeFilters(
+                                        tag: value == '' ? null : value,
+                                        changeTag: true,
+                                      ),
+                              ),
+                            ),
+                            FilterChip(
+                              label: const Text('Просроченные'),
+                              avatar: const Icon(
+                                Icons.warning_amber_rounded,
+                                size: 18,
+                              ),
+                              selected: _overdueOnly,
+                              onSelected: _loading
+                                  ? null
+                                  : (value) => _changeFilters(overdue: value),
+                            ),
+                            if (_hasFilters)
+                              TextButton(
+                                onPressed: _loading ? null : _clearFilters,
+                                child: const Text('Сбросить фильтры'),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 24),
+              SizedBox(height: androidUI ? 10 : 24),
               if (_error != null)
                 Card(
                   color: Theme.of(context).colorScheme.errorContainer,
@@ -2509,6 +2874,70 @@ class _TasksPageState extends State<TasksPage> {
                     onAction: _search.text.isEmpty && !_saving
                         ? _createTask
                         : null,
+                  ),
+                )
+              else if (androidUI && _view == _TaskView.board)
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragEnd: (d) {
+                    final speed = d.primaryVelocity ?? 0;
+                    if (speed.abs() > 120)
+                      setState(
+                        () =>
+                            _lane = (_lane + (speed < 0 ? 1 : -1)).clamp(0, 2),
+                      );
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          for (var i = 0; i < 3; i++)
+                            Expanded(
+                              child: InkWell(
+                                onTap: () => setState(() => _lane = i),
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        width: 2,
+                                        color: _lane == i
+                                            ? scheme.primary
+                                            : scheme.outlineVariant,
+                                      ),
+                                    ),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  child: Text(
+                                    '${const ["Сделать", "В работе", "Готово"][i]} · ${[pending, inProgress, done][i].length}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                      color: _lane == i
+                                          ? scheme.primary
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      if ([pending, inProgress, done][_lane].isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(32),
+                          child: Text(
+                            'Здесь пока пусто',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      for (final task in [pending, inProgress, done][_lane])
+                        _taskCard(task),
+                    ],
                   ),
                 )
               else if (_view == _TaskView.board)
@@ -2660,11 +3089,7 @@ class _TasksPageState extends State<TasksPage> {
         const SizedBox(height: 12),
         const Text(
           'Корзина',
-          style: TextStyle(
-            fontSize: 32,
-            fontWeight: FontWeight.w800,
-            
-          ),
+          style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
         Text(
@@ -2683,7 +3108,9 @@ class _TasksPageState extends State<TasksPage> {
             height: 205,
             decoration: BoxDecoration(
               color: Theme.of(context).colorScheme.surface,
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
               borderRadius: BorderRadius.circular(16),
             ),
             child: const Column(
@@ -2693,11 +3120,7 @@ class _TasksPageState extends State<TasksPage> {
                 SizedBox(height: 12),
                 Text(
                   'Корзина пуста',
-                  style: TextStyle(
-                    
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -2716,7 +3139,6 @@ class _TasksPageState extends State<TasksPage> {
                     Text(
                       task.title,
                       style: const TextStyle(
-                        
                         fontWeight: FontWeight.w700,
                         fontSize: 16,
                       ),
@@ -2788,7 +3210,16 @@ class _TasksPageState extends State<TasksPage> {
             onSelect: _selectDestination,
             sidebar: _sidebar(false),
             drawer: _sidebar(true),
-            floatingActionButton: _notesMode || _trashMode || _statsMode || _sectionKey == 'graph'
+
+            floatingActionButton:
+                (androidUI &&
+                        (_scheduleMode ||
+                            _view == _TaskView.monthly ||
+                            _view == _TaskView.board)) ||
+                    _notesMode ||
+                    _trashMode ||
+                    _statsMode ||
+                    _sectionKey == 'graph'
                 ? null
                 : FloatingActionButton(
                     tooltip: 'Новая задача',
@@ -2842,13 +3273,17 @@ class _TasksPageState extends State<TasksPage> {
                 : _view == _TaskView.graph
                 ? GraphPage(
                     positions: _graphPositions,
-                    api: _api, tasks: _tasks, initialTask: _graphFocus,
-                    onMenu: compact ? () => _shellKey.currentState?.openDrawer() : null,
-                    onEdit: _editTask, onOpenNote: _graphNote,
+                    api: _api,
+                    tasks: _tasks,
+                    initialTask: _graphFocus,
+                    onMenu: compact
+                        ? () => _shellKey.currentState?.openDrawer()
+                        : null,
+                    onEdit: _editTask,
+                    onOpenNote: _graphNote,
                     onProject: (id) => _selectProject(id, false),
-                    onCreate: (task, project) => _createTask(
-                      parent: task, graphProjectId: project,
-                    ),
+                    onCreate: (task, project) =>
+                        _createTask(parent: task, graphProjectId: project),
                     onChanged: _loadTasks,
                   )
                 : _view == _TaskView.monthly

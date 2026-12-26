@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../ui/app_theme.dart';
@@ -86,6 +88,179 @@ class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
         return false;
       return days.any((day) => DateUtils.isSameDay(time, day));
     }).length;
+    if (androidUI) {
+      final late = tasks
+          .where((task) => task.isOverdue && !task.isDone)
+          .toList();
+      Widget tile(Task task) => Card(
+        child: ListTile(
+          leading: Icon(
+            task.isDone ? Icons.check_circle_outline : Icons.circle_outlined,
+            color: task.isOverdue ? _overdueColor(context) : scheme.primary,
+          ),
+          title: Text(task.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            [_project(task), if (task.isOverdue) 'Просрочено'].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          onTap: widget.onOpenTask == null
+              ? null
+              : () => widget.onOpenTask!(task),
+        ),
+      );
+      return ListView(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+        children: [
+          MobileHeader(
+            'Сводка недели',
+            menu: widget.onMenu,
+            actions: [
+              IconButton.filled(
+                tooltip: 'Добавить задачу',
+                onPressed: widget.onCreateTask,
+                icon: const Icon(Icons.add),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Предыдущая неделя',
+                onPressed: () => _moveWeek(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: Text(
+                  '${_date(start)} – ${_date(end)}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Следующая неделя',
+                onPressed: () => _moveWeek(1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+              TextButton(
+                onPressed: () => setState(() {
+                  _selectedDay = _week = DateUtils.dateOnly(DateTime.now());
+                }),
+                child: const Text('Сегодня'),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Expanded(child: MobileMetric('На неделе', tasks.length)),
+              Expanded(child: MobileMetric('Готово', completed)),
+              Expanded(
+                child: MobileMetric('Просрочено', late.length, alert: true),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragEnd: (d) {
+              final speed = d.primaryVelocity ?? 0;
+              if (speed.abs() > 120) _moveWeek(speed < 0 ? 1 : -1);
+            },
+            child: Row(
+              children: [
+                for (final day in days)
+                  Expanded(
+                    child: Builder(
+                      builder: (context) {
+                        final chosen = DateUtils.isSameDay(day, _selectedDay);
+                        final today = DateUtils.isSameDay(day, DateTime.now());
+                        final events = _tasksOn(day);
+                        return Semantics(
+                          selected: chosen,
+                          button: true,
+                          label:
+                              '${_days[day.weekday - 1]}, ${taskCount(events.length)}',
+                          child: InkWell(
+                            onTap: () => setState(() => _selectedDay = day),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 1),
+                              padding: const EdgeInsets.symmetric(vertical: 9),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                color: chosen
+                                    ? scheme.primary.withValues(alpha: .15)
+                                    : scheme.surfaceContainerLow,
+                                border: Border.all(
+                                  color: chosen
+                                      ? scheme.primary
+                                      : Colors.transparent,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  Text(
+                                    const [
+                                      'Пн',
+                                      'Вт',
+                                      'Ср',
+                                      'Чт',
+                                      'Пт',
+                                      'Сб',
+                                      'Вс',
+                                    ][day.weekday - 1],
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${day.day}',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: today
+                                          ? scheme.primary
+                                          : scheme.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    events.isEmpty ? '–' : '${events.length}',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: events.any((e) => e.isOverdue)
+                                          ? scheme.error
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Text(
+            '${_days[_selectedDay.weekday - 1]}, ${_date(_selectedDay)} · ${taskCount(selected.length)}',
+            style: theme.textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (selected.isEmpty)
+            const ListTile(title: Text('На этот день задач нет')),
+          for (final task in selected) tile(task),
+          if (late.isNotEmpty)
+            ExpansionTile(
+              title: Text(
+                'Просрочено за неделю · ${late.length}',
+                style: TextStyle(color: scheme.error),
+              ),
+              children: late.map(tile).toList(),
+            ),
+        ],
+      );
+    }
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [

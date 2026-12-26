@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -38,6 +40,8 @@ class GraphPage extends StatefulWidget {
 }
 
 class _GraphPageState extends State<GraphPage> {
+  bool _focusMode = false;
+  bool _tools = false;
   TaskGraph? graph;
   String? selected, root, history, error;
   int? project;
@@ -641,39 +645,50 @@ class _GraphPageState extends State<GraphPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 8, 6),
-          child: Row(
-            children: [
-              if (widget.onMenu != null)
+        if (androidUI && _focusMode)
+          Align(
+            alignment: Alignment.centerRight,
+            child: IconButton(
+              tooltip: 'Вернуть панели',
+              onPressed: () => setState(() => _focusMode = false),
+              icon: const Icon(Icons.fullscreen_exit),
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 8, 6),
+            child: Row(
+              children: [
+                if (widget.onMenu != null)
+                  IconButton(
+                    tooltip: 'Меню',
+                    onPressed: widget.onMenu,
+                    icon: const Icon(Icons.menu),
+                  ),
+                Expanded(
+                  child: Text(
+                    'Карта связей',
+                    style: narrow
+                        ? Theme.of(context).textTheme.titleLarge
+                        : Theme.of(context).textTheme.headlineMedium,
+                  ),
+                ),
+                if (g != null)
+                  IconButton(
+                    tooltip: 'Поиск',
+                    onPressed: _search,
+                    icon: const Icon(Icons.search),
+                  ),
+                if (g != null) _filters(g),
+
                 IconButton(
-                  tooltip: 'Меню',
-                  onPressed: widget.onMenu,
-                  icon: const Icon(Icons.menu),
+                  tooltip: 'Как читать карту',
+                  onPressed: _legend,
+                  icon: const Icon(Icons.help_outline),
                 ),
-              Expanded(
-                child: Text(
-                  'Карта связей',
-                  style: narrow
-                      ? Theme.of(context).textTheme.titleLarge
-                      : Theme.of(context).textTheme.headlineMedium,
-                ),
-              ),
-              if (g != null)
-                IconButton(
-                  tooltip: 'Поиск',
-                  onPressed: _search,
-                  icon: const Icon(Icons.search),
-                ),
-              if (g != null) _filters(g),
-              IconButton(
-                tooltip: 'Как читать карту',
-                onPressed: _legend,
-                icon: const Icon(Icons.help_outline),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         if (error != null)
           ListTile(
             title: Text(error!),
@@ -684,114 +699,166 @@ class _GraphPageState extends State<GraphPage> {
           ),
         if (g == null && error == null) const LinearProgressIndicator(),
         if (g != null) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              children: [
-                ChoiceChip(
-                  label: const Text('Граф'),
-                  selected: !tree && !hierarchy,
-                  onSelected: (_) => setState(() {
-                    tree = false;
-                    hierarchy = false;
-                  }),
-                ),
-                const SizedBox(width: 6),
-                ChoiceChip(
-                  label: const Text('Схема'),
-                  selected: !tree && hierarchy,
-                  onSelected: (_) => setState(() {
-                    tree = false;
-                    hierarchy = true;
-                  }),
-                ),
-                const SizedBox(width: 6),
-                ChoiceChip(
-                  label: const Text('Дерево'),
-                  selected: tree,
-                  onSelected: (_) => setState(() {
-                    tree = true;
-                    linking = false;
-                    kinds.add('t');
-                  }),
-                ),
-                if (live && !tree)
-                  IconButton(
-                    tooltip: 'Создание связей перетаскиванием',
-                    isSelected: linking,
-                    onPressed: () => setState(() => linking = !linking),
-                    icon: const Icon(Icons.link),
-                  ),
-                IconButton(
-                  tooltip: 'История по дням',
-                  onPressed: _date,
-                  icon: const Icon(Icons.history),
-                ),
-                if (!live)
-                  InputChip(
-                    label: Text(history!),
-                    onDeleted: () => _changeDate(null),
-                  ),
-                if (root != null && !(tree && g.nodes[root]?.task == true))
-                  DropdownButton<int>(
-                    value: depth,
-                    items: [
-                      for (final n in [1, 2, 3, 4, 5])
-                        DropdownMenuItem(value: n, child: Text('Глубина $n')),
-                    ],
-                    onChanged: (d) => setState(() => depth = d!),
-                  ),
-                if (root != null ||
-                    project != null ||
-                    mode != 'all' ||
-                    kinds.length != 3)
-                  TextButton.icon(
-                    icon: const Icon(Icons.close, size: 16),
-                    label: Text(
-                      project == null
-                          ? 'Вся карта'
-                          : g.nodes['p$project']?.title ?? 'Все проекты',
+          if (!androidUI || !_focusMode) ...[
+            if (androidUI)
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<int>(
+                        isExpanded: true,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        value: tree
+                            ? 2
+                            : hierarchy
+                            ? 1
+                            : 0,
+                        items: const [
+                          DropdownMenuItem(value: 0, child: Text('Граф')),
+                          DropdownMenuItem(value: 1, child: Text('Схема')),
+                          DropdownMenuItem(value: 2, child: Text('Дерево')),
+                        ],
+                        onChanged: (v) => setState(() {
+                          tree = v == 2;
+                          hierarchy = v == 1;
+                          if (tree) {
+                            linking = false;
+                            kinds.add('t');
+                          }
+                        }),
+                      ),
                     ),
-                    onPressed: () {
-                      setState(() {
-                        selected = null;
-                        _reset();
-                      });
-                      _load();
-                    },
                   ),
-                if (live)
-                  TextButton.icon(
-                    icon: const Icon(Icons.add),
-                    label: const Text('Задача'),
-                    onPressed: () => _run(() => widget.onCreate(null, project)),
+                  IconButton(
+                    tooltip: 'Инструменты карты',
+                    isSelected: _tools,
+                    onPressed: () => setState(() => _tools = !_tools),
+                    icon: const Icon(Icons.build_outlined),
                   ),
-                IconButton(
-                  tooltip: 'Обновить',
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh),
+                  IconButton(
+                    tooltip: 'Скрыть панели',
+                    onPressed: () => setState(() => _focusMode = true),
+                    icon: const Icon(Icons.fullscreen),
+                  ),
+                ],
+              ),
+            if (!androidUI || _tools)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  children: [
+                    if (!androidUI) ...[
+                      ChoiceChip(
+                        label: const Text('Граф'),
+                        selected: !tree && !hierarchy,
+                        onSelected: (_) => setState(() {
+                          tree = false;
+                          hierarchy = false;
+                        }),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('Схема'),
+                        selected: !tree && hierarchy,
+                        onSelected: (_) => setState(() {
+                          tree = false;
+                          hierarchy = true;
+                        }),
+                      ),
+                      const SizedBox(width: 6),
+                      ChoiceChip(
+                        label: const Text('Дерево'),
+                        selected: tree,
+                        onSelected: (_) => setState(() {
+                          tree = true;
+                          linking = false;
+                          kinds.add('t');
+                        }),
+                      ),
+                    ],
+                    if (live && !tree)
+                      IconButton(
+                        tooltip: 'Создание связей перетаскиванием',
+                        isSelected: linking,
+                        onPressed: () => setState(() => linking = !linking),
+                        icon: const Icon(Icons.link),
+                      ),
+                    IconButton(
+                      tooltip: 'История по дням',
+                      onPressed: _date,
+                      icon: const Icon(Icons.history),
+                    ),
+                    if (!live)
+                      InputChip(
+                        label: Text(history!),
+                        onDeleted: () => _changeDate(null),
+                      ),
+                    if (root != null && !(tree && g.nodes[root]?.task == true))
+                      DropdownButton<int>(
+                        value: depth,
+                        items: [
+                          for (final n in [1, 2, 3, 4, 5])
+                            DropdownMenuItem(
+                              value: n,
+                              child: Text('Глубина $n'),
+                            ),
+                        ],
+                        onChanged: (d) => setState(() => depth = d!),
+                      ),
+                    if (root != null ||
+                        project != null ||
+                        mode != 'all' ||
+                        kinds.length != 3)
+                      TextButton.icon(
+                        icon: const Icon(Icons.close, size: 16),
+                        label: Text(
+                          project == null
+                              ? 'Вся карта'
+                              : g.nodes['p$project']?.title ?? 'Все проекты',
+                        ),
+                        onPressed: () {
+                          setState(() {
+                            selected = null;
+                            _reset();
+                          });
+                          _load();
+                        },
+                      ),
+                    if (live)
+                      TextButton.icon(
+                        icon: const Icon(Icons.add),
+                        label: const Text('Задача'),
+                        onPressed: () =>
+                            _run(() => widget.onCreate(null, project)),
+                      ),
+                    IconButton(
+                      tooltip: 'Обновить',
+                      onPressed: _load,
+                      icon: const Icon(Icons.refresh),
+                    ),
+                  ],
                 ),
-              ],
+              ),
+          ],
+          if (!androidUI || !_focusMode)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              child: Text(
+                linking
+                    ? 'Перетащите задачу на другую задачу или заметку'
+                    : mode == 'critical'
+                    ? 'Критический путь · ${g.critical.length} задач · ${g.minutes ~/ 60} ч ${g.minutes % 60} мин'
+                    : mode == 'blocked'
+                    ? 'Блокировки · ${g.blocked.length} задач ожидают выполнения других'
+                    : root != null
+                    ? '${tree && g.nodes[root]?.task == true ? 'Ветка' : 'Окружение'} · ${g.nodes[root]?.title}'
+                    : '${visible.length} узлов · ${g.edges.where((e) => visible.contains(e.a) && visible.contains(e.b)).length} связей${live ? "" : " · Только просмотр"}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-            child: Text(
-              linking
-                  ? 'Перетащите задачу на другую задачу или заметку'
-                  : mode == 'critical'
-                  ? 'Критический путь · ${g.critical.length} задач · ${g.minutes ~/ 60} ч ${g.minutes % 60} мин'
-                  : mode == 'blocked'
-                  ? 'Блокировки · ${g.blocked.length} задач ожидают выполнения других'
-                  : root != null
-                  ? '${tree && g.nodes[root]?.task == true ? 'Ветка' : 'Окружение'} · ${g.nodes[root]?.title}'
-                  : '${visible.length} узлов · ${g.edges.where((e) => visible.contains(e.a) && visible.contains(e.b)).length} связей${live ? "" : " · Только просмотр"}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
           if (busy) const LinearProgressIndicator(minHeight: 2),
           const Divider(height: 1),
           Expanded(

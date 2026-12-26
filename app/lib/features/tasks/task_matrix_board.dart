@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'task.dart';
@@ -47,6 +49,42 @@ class TaskMatrixBoard extends StatelessWidget {
     List<Task> items,
   ) {
     final scheme = Theme.of(context).colorScheme;
+    if (androidUI)
+      return Card(
+        child: ExpansionTile(
+          key: PageStorageKey(quadrant.$1),
+          initiallyExpanded: items.isNotEmpty,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+          childrenPadding: const EdgeInsets.symmetric(horizontal: 4),
+          title: Text(quadrant.$2),
+          subtitle: Text(taskCount(items.length)),
+          children: [
+            if (items.isEmpty) const ListTile(title: Text('Задач пока нет')),
+            for (final task in items) ...[
+              taskBuilder(task),
+              Align(
+                alignment: Alignment.centerRight,
+                child: PopupMenuButton<String>(
+                  tooltip: 'Переместить',
+                  onSelected: (value) => onMove(task, value),
+                  itemBuilder: (_) => [
+                    for (final target in _quadrants)
+                      if (target.$1 != quadrant.$1)
+                        PopupMenuItem(value: target.$1, child: Text(target.$2)),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(
+                      'Переместить ▾',
+                      style: TextStyle(color: scheme.primary),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -147,9 +185,10 @@ class TaskMatrixBoard extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Распределите задачи по важности и срочности. Срочные и важные задачи выполните первыми; важные, но несрочные — запланируйте.',
-            ),
+            if (!androidUI)
+              const Text(
+                'Распределите задачи по важности и срочности. Срочные и важные задачи выполните первыми; важные, но несрочные — запланируйте.',
+              ),
             const SizedBox(height: 16),
             if (constraints.maxWidth < 700)
               for (var i = 0; i < 4; i++) ...[

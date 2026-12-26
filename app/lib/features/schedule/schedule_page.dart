@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -43,6 +45,7 @@ class SchedulePage extends StatefulWidget {
 }
 
 class _SchedulePageState extends State<SchedulePage> {
+  bool _dayView = androidUI;
   List<ScheduleEntry> _entries = [];
   TimelinePeriod? _period;
   DateTime _focusDate = DateUtils.dateOnly(DateTime.now());
@@ -136,7 +139,7 @@ class _SchedulePageState extends State<SchedulePage> {
           : DateTime(
               _focusDate.year,
               _focusDate.month,
-              _focusDate.day + step * 7,
+              _focusDate.day + step * (_dayView ? 1 : 7),
             ),
     );
     _loadRange();
@@ -157,8 +160,13 @@ class _SchedulePageState extends State<SchedulePage> {
   void _editOccurrence(ScheduleOccurrence event) {
     for (final entry in _entries) {
       if (entry.id == event.scheduleId) {
-        showOccurrenceActions(context, event, widget.api, _perform,
-          editSeries: () => _edit(entry));
+        showOccurrenceActions(
+          context,
+          event,
+          widget.api,
+          _perform,
+          editSeries: () => _edit(entry),
+        );
         return;
       }
     }
@@ -206,21 +214,27 @@ class _SchedulePageState extends State<SchedulePage> {
 
   Future<void> _export(String kind) async {
     if (!Platform.isWindows) {
-      setState(() => _error = 'Сохранение из приложения пока доступно в Windows. '
-          'Для других платформ откройте /calendar/export в браузере.');
+      setState(
+        () => _error =
+            'Сохранение из приложения пока доступно в Windows. '
+            'Для других платформ откройте /calendar/export в браузере.',
+      );
       return;
     }
     setState(() => _saving = true);
     try {
       final bytes = await widget.api.exportCalendar(
-        kind: kind, projectId: widget.selectedProjectId,
+        kind: kind,
+        projectId: widget.selectedProjectId,
         withoutProject: widget.onlyWithoutProject,
       );
       final home = Platform.environment['USERPROFILE'];
-      if (home == null) throw const ApiException('Не найдена домашняя папка Windows.');
+      if (home == null)
+        throw const ApiException('Не найдена домашняя папка Windows.');
       final downloads = Directory('$home\\Downloads');
       if (!await downloads.exists()) await downloads.create();
-      final name = 'worknotes-$kind-${DateTime.now().millisecondsSinceEpoch}.ics';
+      final name =
+          'worknotes-$kind-${DateTime.now().millisecondsSinceEpoch}.ics';
       final file = File('${downloads.path}\\$name');
       await file.writeAsBytes(bytes, flush: true);
       if (mounted) {
@@ -244,11 +258,15 @@ class _SchedulePageState extends State<SchedulePage> {
     await _load();
     widget.onChanged();
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text('Импортировано: задач ${result['tasks'] ?? 0}, '
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Импортировано: задач ${result['tasks'] ?? 0}, '
           'занятий ${result['schedule'] ?? 0}; '
-          'пропущено повторов ${result['skipped'] ?? 0}.'),
-    ));
+          'пропущено повторов ${result['skipped'] ?? 0}.',
+        ),
+      ),
+    );
   }
 
   Future<void> _delete(ScheduleEntry entry) async {
@@ -282,15 +300,24 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   String _repeatLabel(ScheduleEntry entry) {
-    final unit = entry.repeatUnit ?? (entry.repeatEveryWeeks == 0 ? 'once' : 'week');
-    final interval = entry.repeatUnit == null ? entry.repeatEveryWeeks : entry.repeatInterval;
+    final unit =
+        entry.repeatUnit ?? (entry.repeatEveryWeeks == 0 ? 'once' : 'week');
+    final interval = entry.repeatUnit == null
+        ? entry.repeatEveryWeeks
+        : entry.repeatInterval;
     if (unit == 'once') return 'Одно занятие';
-    if (interval == 1) return switch (unit) {
-      'day' => 'Каждый день', 'month' => 'Каждый месяц',
-      'year' => 'Каждый год', _ => 'Каждую неделю',
-    };
+    if (interval == 1)
+      return switch (unit) {
+        'day' => 'Каждый день',
+        'month' => 'Каждый месяц',
+        'year' => 'Каждый год',
+        _ => 'Каждую неделю',
+      };
     return 'Каждые $interval ${switch (unit) {
-      'day' => 'дн.', 'month' => 'мес.', 'year' => 'г.', _ => 'нед.',
+      'day' => 'дн.',
+      'month' => 'мес.',
+      'year' => 'г.',
+      _ => 'нед.',
     }}';
   }
 
@@ -303,7 +330,7 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Widget _entryCard(ScheduleEntry entry) => Card(
-    color: Colors.white,
+    color: androidUI ? Theme.of(context).colorScheme.surface : Colors.white,
     margin: const EdgeInsets.only(bottom: 12),
     child: Padding(
       padding: const EdgeInsets.all(18),
@@ -462,17 +489,76 @@ class _SchedulePageState extends State<SchedulePage> {
           for (final event in day.schedule)
             if (!widget.onlyWithoutProject || event.projectId == null) event,
     ];
+    if (_dayView) {
+      final date = _iso(_focusDate);
+      final agenda = <(String, String, VoidCallback?, bool)>[
+        for (final lesson in lessons)
+          if (lesson.date == date)
+            (
+              scheduleTime(lesson.startTime),
+              lesson.title,
+              () => _editOccurrence(lesson),
+              true,
+            ),
+        for (final task in tasks)
+          if ((task.deadline ?? task.startDate) == date)
+            (
+              task.startTime == null ? '' : scheduleTime(task.startTime!),
+              task.title,
+              () => widget.onTaskTap(task),
+              false,
+            ),
+      ]..sort((a, b) => a.$1.compareTo(b.$1));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Занятия и сроки задач',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          if (agenda.isEmpty)
+            const ListTile(title: Text('На этот день ничего не запланировано')),
+          for (final item in agenda)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  item.$4 ? Icons.school_outlined : Icons.task_alt,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: Text(item.$2),
+                subtitle: Text(item.$1.isEmpty ? 'Весь день' : item.$1),
+                onTap: item.$3,
+              ),
+            ),
+          if (tasks.any((e) => e.deadline == null && e.startDate == null))
+            ExpansionTile(
+              title: const Text('Без даты'),
+              children: [
+                for (final task in tasks)
+                  if (task.deadline == null && task.startDate == null)
+                    ListTile(
+                      title: Text(task.title),
+                      onTap: () => widget.onTaskTap(task),
+                    ),
+              ],
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.only(bottom: 12),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
           child: Text(
             'Задачи',
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF192B45),
+              color: androidUI
+                  ? Theme.of(context).colorScheme.onSurface
+                  : const Color(0xFF192B45),
             ),
           ),
         ),
@@ -487,12 +573,14 @@ class _SchedulePageState extends State<SchedulePage> {
         ),
         if (tasks.any((task) => task.deadline == null)) ...[
           const SizedBox(height: 22),
-          const Text(
+          Text(
             'Без срока',
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF192B45),
+              color: androidUI
+                  ? Theme.of(context).colorScheme.onSurface
+                  : const Color(0xFF192B45),
             ),
           ),
           const SizedBox(height: 6),
@@ -522,102 +610,277 @@ class _SchedulePageState extends State<SchedulePage> {
         child: RefreshIndicator(
           onRefresh: _load,
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(24, 26, 24, 40),
+            padding: androidUI
+                ? const EdgeInsets.fromLTRB(12, 4, 12, 24)
+                : const EdgeInsets.fromLTRB(24, 26, 24, 40),
             children: [
-              if (widget.showMenu)
-                Builder(
-                  builder: (context) => Align(
-                    alignment: Alignment.centerLeft,
-                    child: IconButton(
-                      tooltip: 'Разделы приложения',
-                      onPressed: () => Scaffold.of(context).openDrawer(),
-                      icon: const Icon(Icons.menu),
+              if (androidUI) ...[
+                MobileHeader(
+                  _showEntries ? 'Серии занятий' : 'План',
+                  menu: widget.showMenu
+                      ? () => Scaffold.of(context).openDrawer()
+                      : null,
+                  actions: [
+                    PopupMenuButton<String>(
+                      tooltip: 'Действия',
+                      enabled: !_saving,
+                      onSelected: (v) {
+                        switch (v) {
+                          case 'import':
+                            _importCalendar();
+                          case 'calendar':
+                            widget.onShowCalendar();
+                          case 'entries':
+                            setState(() => _showEntries = !_showEntries);
+                          default:
+                            _export(v);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'entries',
+                          child: Text(
+                            _showEntries ? 'К плану' : 'Серии занятий',
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'calendar',
+                          child: Text('Открыть календарь'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'import',
+                          child: Text('Открыть .ics'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'all',
+                          child: Text('Экспорт всего .ics'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'tasks',
+                          child: Text('Экспорт задач .ics'),
+                        ),
+                        const PopupMenuItem(
+                          value: 'schedule',
+                          child: Text('Экспорт занятий .ics'),
+                        ),
+                      ],
                     ),
-                  ),
+                    PopupMenuButton<int>(
+                      tooltip: 'Добавить',
+                      enabled: !_saving,
+                      icon: Icon(
+                        Icons.add_circle,
+                        color: Theme.of(context).colorScheme.primary,
+                        size: 32,
+                      ),
+                      onSelected: (v) {
+                        if (v == 0) {
+                          widget.onCreateTask();
+                        } else {
+                          _edit();
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 0, child: Text('Новая задача')),
+                        PopupMenuItem(
+                          value: 1,
+                          child: Text('Добавить занятие'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                if (!_showEntries) ...[
+                  const SizedBox(height: 10),
+                  SegmentedButton<int>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 0, label: Text('День')),
+                      ButtonSegment(value: 1, label: Text('Неделя')),
+                      ButtonSegment(value: 2, label: Text('Месяц')),
+                    ],
+                    selected: {
+                      _dayView
+                          ? 0
+                          : _monthView
+                          ? 2
+                          : 1,
+                    },
+                    onSelectionChanged: (v) {
+                      setState(() {
+                        _dayView = v.first == 0;
+                        _monthView = v.first == 2;
+                      });
+                      _loadRange();
+                    },
+                  ),
+                  Row(
                     children: [
-                      Text(
-                        'План по дням',
-                        style: TextStyle(
-                          fontSize: 31,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF192B45),
+                      IconButton(
+                        tooltip: 'Назад',
+                        onPressed: () => _navigate(-1),
+                        icon: const Icon(Icons.chevron_left),
+                      ),
+                      Expanded(
+                        child: TextButton(
+                          onPressed: _pickDate,
+                          child: Text(
+                            _dayView
+                                ? '${_focusDate.day}.${_focusDate.month}.${_focusDate.year}'
+                                : _monthView
+                                ? '${_focusDate.month}.${_focusDate.year}'
+                                : '${_firstDay.day}.${_firstDay.month} – ${_lastDay.day}.${_lastDay.month}',
+                          ),
                         ),
                       ),
-                      Text(
-                        'Задачи и занятия на одной временной шкале',
-                        style: TextStyle(color: Color(0xFF78879C)),
+                      IconButton(
+                        tooltip: 'Вперёд',
+                        onPressed: () => _navigate(1),
+                        icon: const Icon(Icons.chevron_right),
                       ),
                     ],
                   ),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      OutlinedButton.icon(
-                        onPressed: _saving ? null : _importCalendar,
-                        icon: const Icon(Icons.file_open_outlined),
-                        label: const Text('Открыть .ics'),
+                      TextButton(
+                        onPressed: () {
+                          setState(
+                            () =>
+                                _focusDate = DateUtils.dateOnly(DateTime.now()),
+                          );
+                          _loadRange();
+                        },
+                        child: const Text('Сегодня'),
                       ),
-                      PopupMenuButton<String>(
-                        tooltip: 'Сохранить календарь в формате ICS',
-                        enabled: !_saving,
-                        onSelected: _export,
-                        itemBuilder: (context) => const [
-                          PopupMenuItem(value: 'all', child: Text('Всё: задачи и расписание')),
-                          PopupMenuItem(value: 'tasks', child: Text('Только задачи')),
-                          PopupMenuItem(value: 'schedule', child: Text('Только расписание')),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Занятия'),
+                          Switch(
+                            value: _includeLessons,
+                            onChanged: (v) {
+                              setState(() => _includeLessons = v);
+                              _loadRange();
+                            },
+                          ),
                         ],
-                        child: const Padding(
-                          padding: EdgeInsets.all(10),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.download_outlined), SizedBox(width: 6), Text('Экспорт .ics'),
-                          ]),
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: () =>
-                            setState(() => _showEntries = !_showEntries),
-                        icon: Icon(
-                          _showEntries
-                              ? Icons.stacked_line_chart_rounded
-                              : Icons.event_repeat_outlined,
-                        ),
-                        label: Text(
-                          _showEntries ? 'План по дням' : 'Серии занятий',
-                        ),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: widget.onShowCalendar,
-                        icon: const Icon(Icons.calendar_month_outlined),
-                        label: const Text('Открыть календарь'),
-                      ),
-                      FilledButton.tonalIcon(
-                        onPressed: widget.onCreateTask,
-                        icon: const Icon(Icons.add_task_rounded),
-                        label: const Text('Новая задача'),
-                      ),
-                      FilledButton.icon(
-                        onPressed: _saving ? null : () => _edit(),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Добавить занятие'),
                       ),
                     ],
                   ),
+                  const SizedBox(height: 10),
                 ],
-              ),
-              const SizedBox(height: 24),
-              if (!_showEntries) ...[
-                _planControls(),
-                const SizedBox(height: 16),
+              ] else ...[
+                if (widget.showMenu)
+                  Builder(
+                    builder: (context) => Align(
+                      alignment: Alignment.centerLeft,
+                      child: IconButton(
+                        tooltip: 'Разделы приложения',
+                        onPressed: () => Scaffold.of(context).openDrawer(),
+                        icon: const Icon(Icons.menu),
+                      ),
+                    ),
+                  ),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'План по дням',
+                          style: TextStyle(
+                            fontSize: 31,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF192B45),
+                          ),
+                        ),
+                        Text(
+                          'Задачи и занятия на одной временной шкале',
+                          style: TextStyle(color: Color(0xFF78879C)),
+                        ),
+                      ],
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _saving ? null : _importCalendar,
+                          icon: const Icon(Icons.file_open_outlined),
+                          label: const Text('Открыть .ics'),
+                        ),
+                        PopupMenuButton<String>(
+                          tooltip: 'Сохранить календарь в формате ICS',
+                          enabled: !_saving,
+                          onSelected: _export,
+                          itemBuilder: (context) => const [
+                            PopupMenuItem(
+                              value: 'all',
+                              child: Text('Всё: задачи и расписание'),
+                            ),
+                            PopupMenuItem(
+                              value: 'tasks',
+                              child: Text('Только задачи'),
+                            ),
+                            PopupMenuItem(
+                              value: 'schedule',
+                              child: Text('Только расписание'),
+                            ),
+                          ],
+                          child: const Padding(
+                            padding: EdgeInsets.all(10),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.download_outlined),
+                                SizedBox(width: 6),
+                                Text('Экспорт .ics'),
+                              ],
+                            ),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () =>
+                              setState(() => _showEntries = !_showEntries),
+                          icon: Icon(
+                            _showEntries
+                                ? Icons.stacked_line_chart_rounded
+                                : Icons.event_repeat_outlined,
+                          ),
+                          label: Text(
+                            _showEntries ? 'План по дням' : 'Серии занятий',
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: widget.onShowCalendar,
+                          icon: const Icon(Icons.calendar_month_outlined),
+                          label: const Text('Открыть календарь'),
+                        ),
+                        FilledButton.tonalIcon(
+                          onPressed: widget.onCreateTask,
+                          icon: const Icon(Icons.add_task_rounded),
+                          label: const Text('Новая задача'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: _saving ? null : () => _edit(),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Добавить занятие'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                if (!_showEntries) ...[
+                  _planControls(),
+                  const SizedBox(height: 16),
+                ],
               ],
               if (_error != null)
                 Card(
@@ -646,7 +909,9 @@ class _SchedulePageState extends State<SchedulePage> {
                     horizontal: 18,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: androidUI
+                        ? Theme.of(context).colorScheme.surface
+                        : Colors.white,
                     border: Border.all(color: const Color(0xFFE7ECF4)),
                     borderRadius: BorderRadius.circular(16),
                   ),

@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_client.dart';
@@ -151,48 +153,68 @@ class _NotesPageState extends State<NotesPage> {
           child: RefreshIndicator(
             onRefresh: _load,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(26, 32, 26, 40),
+              padding: androidUI
+                  ? const EdgeInsets.fromLTRB(12, 4, 12, 24)
+                  : const EdgeInsets.fromLTRB(26, 32, 26, 40),
               children: [
-                if (widget.showMenu)
-                  Builder(
-                    builder: (context) => Align(
-                      alignment: Alignment.centerLeft,
-                      child: IconButton(
-                        tooltip: 'Разделы приложения',
-                        onPressed: () => Scaffold.of(context).openDrawer(),
-                        icon: const Icon(Icons.menu),
+                if (androidUI)
+                  MobileHeader(
+                    widget.taskId == null ? 'Заметки' : 'Заметки задачи',
+                    menu: widget.showMenu
+                        ? () => Scaffold.of(context).openDrawer()
+                        : null,
+                    actions: [
+                      IconButton.filled(
+                        tooltip: 'Новая заметка',
+                        onPressed: () => _open(null),
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  )
+                else ...[
+                  if (widget.showMenu)
+                    Builder(
+                      builder: (context) => Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          tooltip: 'Разделы приложения',
+                          onPressed: () => Scaffold.of(context).openDrawer(),
+                          icon: const Icon(Icons.menu),
+                        ),
                       ),
                     ),
-                  ),
-                Wrap(
-                  spacing: 16,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          widget.taskId == null ? 'Заметки' : 'Заметки задачи',
-                          style: TextStyle(
-                            fontSize: 31,
-                            fontWeight: FontWeight.w800,
+                  Wrap(
+                    spacing: 16,
+                    runSpacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    alignment: WrapAlignment.spaceBetween,
+                    children: [
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            widget.taskId == null
+                                ? 'Заметки'
+                                : 'Заметки задачи',
+                            style: TextStyle(
+                              fontSize: 31,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
-                        ),
-                        Text(
-                          'Идеи, записи и материалы в одном месте',
-                          style: TextStyle(color: scheme.onSurfaceVariant),
-                        ),
-                      ],
-                    ),
-                    FilledButton.icon(
-                      onPressed: () => _open(null),
-                      icon: const Icon(Icons.add),
-                      label: const Text('Новая заметка'),
-                    ),
-                  ],
-                ),
+                          Text(
+                            'Идеи, записи и материалы в одном месте',
+                            style: TextStyle(color: scheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => _open(null),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Новая заметка'),
+                      ),
+                    ],
+                  ),
+                ],
                 if (widget.taskId != null)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -202,7 +224,7 @@ class _NotesPageState extends State<NotesPage> {
                       label: const Text('К задаче'),
                     ),
                   ),
-                const SizedBox(height: 24),
+                SizedBox(height: androidUI ? 12 : 24),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 440),
                   child: TextField(
@@ -294,7 +316,9 @@ class _NotesPageState extends State<NotesPage> {
                                   borderRadius: BorderRadius.circular(12),
                                   onTap: () => _open(note),
                                   child: Padding(
-                                    padding: const EdgeInsets.all(18),
+                                    padding: EdgeInsets.all(
+                                      androidUI ? 10 : 18,
+                                    ),
                                     child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -332,48 +356,71 @@ class _NotesPageState extends State<NotesPage> {
                                           note.preview.isEmpty
                                               ? 'Пустая заметка'
                                               : note.preview,
-                                          maxLines: 3,
+                                          maxLines: androidUI ? 2 : 3,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
                                             color: scheme.onSurfaceVariant,
                                             height: 1.5,
                                           ),
                                         ),
-                                        const SizedBox(height: 14),
-                                        Wrap(
-                                          spacing: 8,
-                                          children: [
-                                            if (note.taskIds.isNotEmpty)
-                                              Chip(
-                                                label: Text(
-                                                  'Задач: ${note.taskIds.length}',
-                                                ),
-                                                avatar: const Icon(
-                                                  Icons.link,
-                                                  size: 16,
-                                                ),
-                                              ),
-                                            if (note.attachments.isNotEmpty)
-                                              Chip(
-                                                label: Text(
+                                        if (androidUI)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              top: 6,
+                                            ),
+                                            child: Text(
+                                              [
+                                                '${note.updatedAt.day.toString().padLeft(2, '0')}.${note.updatedAt.month.toString().padLeft(2, '0')}.${note.updatedAt.year}',
+                                                if (note.taskIds.isNotEmpty)
+                                                  taskCount(
+                                                    note.taskIds.length,
+                                                  ),
+                                                if (note.attachments.isNotEmpty)
                                                   'Файлов: ${note.attachments.length}',
-                                                ),
-                                                avatar: const Icon(
-                                                  Icons.attach_file,
-                                                  size: 16,
-                                                ),
+                                              ].join(' · '),
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: scheme.primary,
                                               ),
-                                          ],
-                                        ),
-                                        Text(
-                                          '${note.updatedAt.day.toString().padLeft(2, '0')}.'
-                                          '${note.updatedAt.month.toString().padLeft(2, '0')}.'
-                                          '${note.updatedAt.year}',
-                                          style: TextStyle(
-                                            color: scheme.onSurfaceVariant,
-                                            fontSize: 12,
+                                            ),
+                                          )
+                                        else ...[
+                                          const SizedBox(height: 14),
+                                          Wrap(
+                                            spacing: 8,
+                                            children: [
+                                              if (note.taskIds.isNotEmpty)
+                                                Chip(
+                                                  label: Text(
+                                                    'Задач: ${note.taskIds.length}',
+                                                  ),
+                                                  avatar: const Icon(
+                                                    Icons.link,
+                                                    size: 16,
+                                                  ),
+                                                ),
+                                              if (note.attachments.isNotEmpty)
+                                                Chip(
+                                                  label: Text(
+                                                    'Файлов: ${note.attachments.length}',
+                                                  ),
+                                                  avatar: const Icon(
+                                                    Icons.attach_file,
+                                                    size: 16,
+                                                  ),
+                                                ),
+                                            ],
                                           ),
-                                        ),
+                                          Text(
+                                            '${note.updatedAt.day.toString().padLeft(2, '0')}.'
+                                            '${note.updatedAt.month.toString().padLeft(2, '0')}.'
+                                            '${note.updatedAt.year}',
+                                            style: TextStyle(
+                                              color: scheme.onSurfaceVariant,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ],
                                       ],
                                     ),
                                   ),

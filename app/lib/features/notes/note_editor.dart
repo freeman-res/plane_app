@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -424,6 +426,7 @@ class _NoteEditorState extends State<NoteEditor> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             DropdownButton<String>(
+              isExpanded: androidUI,
               value: switch (style.fontFamily) {
                 'sans' => 'segoe',
                 'serif' => 'times',
@@ -432,7 +435,14 @@ class _NoteEditorState extends State<NoteEditor> {
               },
               items: [
                 for (final font in _fonts)
-                  DropdownMenuItem(value: font.$1, child: Text(font.$2)),
+                  DropdownMenuItem(
+                    value: font.$1,
+                    child: Text(
+                      font.$2,
+                      maxLines: androidUI ? 1 : null,
+                      overflow: androidUI ? TextOverflow.ellipsis : null,
+                    ),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) _format((s) => s.copyWith(fontFamily: v));
@@ -960,15 +970,22 @@ class _NoteEditorState extends State<NoteEditor> {
             icon: const Icon(Icons.arrow_back),
           ),
           actions: [
-            TextButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      await _save();
-                    },
-              icon: const Icon(Icons.save_outlined),
-              label: const Text('Сохранить'),
-            ),
+            if (androidUI)
+              IconButton(
+                tooltip: 'Сохранить',
+                onPressed: _busy ? null : () => _save(),
+                icon: const Icon(Icons.save_outlined),
+              )
+            else
+              TextButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await _save();
+                      },
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('Сохранить'),
+              ),
             const SizedBox(width: 16),
           ],
         ),
@@ -990,7 +1007,9 @@ class _NoteEditorState extends State<NoteEditor> {
               ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 40),
+                padding: androidUI
+                    ? const EdgeInsets.fromLTRB(12, 6, 12, 24)
+                    : const EdgeInsets.fromLTRB(24, 16, 24, 40),
                 children: [
                   Center(
                     child: ConstrainedBox(
@@ -1015,10 +1034,11 @@ class _NoteEditorState extends State<NoteEditor> {
                               fillColor: Colors.white,
                             ),
                           ),
-                          const Text(
-                            'Выделите текст для форматирования. Без выделения формат применяется к следующему вводу.',
-                            style: TextStyle(color: _muted),
-                          ),
+                          if (!androidUI)
+                            const Text(
+                              'Выделите текст для форматирования. Без выделения формат применяется к следующему вводу.',
+                              style: TextStyle(color: _muted),
+                            ),
                           const SizedBox(height: 10),
                           Card(
                             child: Padding(
@@ -1026,7 +1046,13 @@ class _NoteEditorState extends State<NoteEditor> {
                                 horizontal: 12,
                                 vertical: 4,
                               ),
-                              child: _toolbar(),
+                              child: androidUI
+                                  ? ExpansionTile(
+                                      title: const Text('Форматирование'),
+                                      tilePadding: EdgeInsets.zero,
+                                      children: [_toolbar()],
+                                    )
+                                  : _toolbar(),
                             ),
                           ),
                           const SizedBox(height: 18),

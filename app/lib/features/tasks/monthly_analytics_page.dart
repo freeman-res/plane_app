@@ -1,3 +1,5 @@
+import '../../mobile/android_ui.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../projects/project.dart';
@@ -126,7 +128,9 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
       ..sort((a, b) => _projectName(a).compareTo(_projectName(b)));
 
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: androidUI
+          ? const EdgeInsets.fromLTRB(12, 4, 12, 24)
+          : const EdgeInsets.all(24),
       children: [
         if (widget.onMenu != null)
           Align(
@@ -206,40 +210,56 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                 ],
               ),
               const SizedBox(height: 20),
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  _metric(
-                    context,
-                    'Создано',
-                    created.length,
-                    'Дата начала в этом месяце',
-                    Icons.add_task_rounded,
-                  ),
-                  _metric(
-                    context,
-                    'Запланировано',
-                    due.length,
-                    'Дедлайн в этом месяце',
-                    Icons.event_note_rounded,
-                  ),
-                  _metric(
-                    context,
-                    'Готово',
-                    done,
-                    'Завершено в этом месяце',
-                    Icons.task_alt_rounded,
-                  ),
-                  _metric(
-                    context,
-                    'Просрочено',
-                    overdue,
-                    'Из задач с дедлайном в месяце',
-                    Icons.warning_amber_rounded,
-                  ),
-                ],
-              ),
+              if (androidUI) ...[
+                Row(
+                  children: [
+                    Expanded(child: MobileMetric('Создано', created.length)),
+                    Expanded(child: MobileMetric('В плане', due.length)),
+                  ],
+                ),
+                Row(
+                  children: [
+                    Expanded(child: MobileMetric('Готово', done)),
+                    Expanded(
+                      child: MobileMetric('Просрочено', overdue, alert: true),
+                    ),
+                  ],
+                ),
+              ] else
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    _metric(
+                      context,
+                      'Создано',
+                      created.length,
+                      'Дата начала в этом месяце',
+                      Icons.add_task_rounded,
+                    ),
+                    _metric(
+                      context,
+                      'Запланировано',
+                      due.length,
+                      'Дедлайн в этом месяце',
+                      Icons.event_note_rounded,
+                    ),
+                    _metric(
+                      context,
+                      'Готово',
+                      done,
+                      'Завершено в этом месяце',
+                      Icons.task_alt_rounded,
+                    ),
+                    _metric(
+                      context,
+                      'Просрочено',
+                      overdue,
+                      'Из задач с дедлайном в месяце',
+                      Icons.warning_amber_rounded,
+                    ),
+                  ],
+                ),
               if (scoped.any((task) => task.isDone && task.completedAt == null))
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -272,11 +292,13 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                                 counts[index].toString() +
                                 ' задач',
                             child: Container(
-                              height: 56,
+                              height: androidUI ? null : 56,
                               decoration: BoxDecoration(
                                 color: Color.lerp(
                                   scheme.surfaceContainerHighest,
-                                  scheme.primaryContainer,
+                                  androidUI
+                                      ? scheme.primary.withValues(alpha: .28)
+                                      : scheme.primaryContainer,
                                   counts[index] / maximum,
                                 ),
                                 borderRadius: BorderRadius.circular(9),
@@ -284,7 +306,11 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                                   color: scheme.outlineVariant,
                                 ),
                               ),
+                              padding: androidUI
+                                  ? const EdgeInsets.symmetric(vertical: 8)
+                                  : null,
                               child: Column(
+                                mainAxisSize: MainAxisSize.min,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Text(
@@ -294,7 +320,11 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                                     ),
                                   ),
                                   Text(
-                                    counts[index].toString() + ' задач',
+                                    androidUI
+                                        ? (counts[index] == 0
+                                              ? '–'
+                                              : counts[index].toString())
+                                        : counts[index].toString() + ' задач',
                                     style: TextStyle(
                                       fontSize: 10,
                                       color: scheme.onSurfaceVariant,
@@ -317,13 +347,21 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                   Card(
                     child: ListTile(
                       title: Text(_projectName(id)),
-                      trailing: Text(
-                        due
-                                .where((task) => task.projectId == id)
-                                .length
-                                .toString() +
-                            ' задач',
-                      ),
+                      trailing: androidUI
+                          ? Text(
+                              taskCount(
+                                due
+                                    .where((task) => task.projectId == id)
+                                    .length,
+                              ),
+                            )
+                          : Text(
+                              due
+                                      .where((task) => task.projectId == id)
+                                      .length
+                                      .toString() +
+                                  ' задач',
+                            ),
                       onTap: id == null
                           ? null
                           : () => widget.onProjectChanged(id),
