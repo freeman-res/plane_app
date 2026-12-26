@@ -69,11 +69,7 @@ if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         _selected.clear();
         for (final item in items) {
           if (item.canImport) {
-            _selected[item.uid] = item.startTime == null || item.tags.isNotEmpty ||
-                    (item.repeatUnit == null &&
-                        item.uid.startsWith('task-') &&
-                        item.uid.endsWith('@worknotes.local'))
-                ? 'tasks' : 'schedule';
+            _selected[item.uid] = item.preferredKind;
           }
         }
       });
@@ -106,7 +102,8 @@ if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
         ? 'Уже есть в приложении'
         : '${item.firstDate ?? 'Дата неизвестна'}'
           '${item.lastDate != null && item.lastDate != item.firstDate ? ' — ${item.lastDate}' : ''}'
-          '${item.startTime != null ? ', ${item.startTime}' : ''}'
+          '${item.startTime != null ? ', с ${item.startTime}' : ''}'
+          '${item.endTime != null ? ' до ${item.endTime}' : ''}'
           '${item.repeatUnit != null ? ' · Повтор: ${item.repeatInterval} ${item.repeatUnit}' : ''}');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -115,8 +112,7 @@ if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
           value: chosen != null,
           onChanged: !item.canImport || _busy ? null : (value) => setState(() {
             if (value == true) {
-              _selected[item.uid] = item.startTime == null || item.tags.isNotEmpty
-                  ? 'tasks' : 'schedule';
+              _selected[item.uid] = item.preferredKind;
             } else {
               _selected.remove(item.uid);
             }
@@ -132,7 +128,7 @@ if ($picker.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
             )),
           ],
         )),
-        if (chosen != null && item.startTime != null && item.repeatUnit == null && item.tags.isEmpty)
+        if (chosen != null && item.canSchedule && item.repeatUnit == null)
           DropdownButton<String>(
             value: chosen,
             onChanged: _busy ? null : (value) => setState(() => _selected[item.uid] = value!),

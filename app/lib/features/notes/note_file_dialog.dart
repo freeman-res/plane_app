@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../../mobile/android_ui.dart';
+
 class NotePickedFile {
   const NotePickedFile(this.name, this.bytes);
   final String name;
@@ -12,9 +14,11 @@ class NotePickedFile {
 class NoteFileDialog {
   static const _channel = MethodChannel('worknotes/notes_files');
 
-  static Future<NotePickedFile?> pick() async {
-    if (Platform.isAndroid) {
-      final value = await _channel.invokeMapMethod<String, dynamic>('pick');
+  static Future<NotePickedFile?> pick({bool task = false}) async {
+    if (androidUI) {
+      final value = await _channel.invokeMapMethod<String, dynamic>('pick', {
+        'task': task,
+      });
       if (value == null) return null;
       return NotePickedFile(
         value['name'] as String,
@@ -26,17 +30,17 @@ class NoteFileDialog {
 Add-Type -AssemblyName System.Windows.Forms
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $dialog = New-Object System.Windows.Forms.OpenFileDialog
-$dialog.Filter = 'Фото и аудио|*.jpg;*.jpeg;*.png;*.gif;*.webp;*.mp3;*.wav;*.ogg;*.m4a;*.mp4;*.webm'
+$dialog.Filter = if ($env:WORKNOTES_TASK -eq '1') { 'Документы и PNG|*.doc;*.docx;*.txt;*.png;*.ppt;*.pptx;*.pdf;*.xls;*.xlsx;*.md' } else { 'Фото и аудио|*.jpg;*.jpeg;*.png;*.gif;*.webp;*.mp3;*.wav;*.ogg;*.m4a;*.mp4;*.webm' }
 if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
   [Console]::WriteLine($dialog.FileName)
 }
 ''';
-      final result = await Process.run('powershell.exe', [
-        '-NoProfile',
-        '-STA',
-        '-Command',
-        script,
-      ], stdoutEncoding: utf8);
+      final result = await Process.run(
+        'powershell.exe',
+        ['-NoProfile', '-STA', '-Command', script],
+        stdoutEncoding: utf8,
+        environment: {'WORKNOTES_TASK': task ? '1' : '0'},
+      );
       if (result.exitCode != 0) {
         throw FileSystemException(
           'Не удалось выбрать файл',
@@ -46,6 +50,9 @@ if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
       final path = (result.stdout as String).trim();
       if (path.isEmpty) return null;
       final file = File(path);
+      if (task && await file.length() > 20 * 1024 * 1024) {
+        throw const FormatException('Файл больше 20 МБ');
+      }
       return NotePickedFile(
         path.split(Platform.pathSeparator).last,
         await file.readAsBytes(),
@@ -55,7 +62,7 @@ if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
   }
 
   static Future<void> save(String filename, Uint8List bytes) async {
-    if (Platform.isAndroid) {
+    if (androidUI) {
       await _channel.invokeMethod<void>('save', {
         'name': filename,
         'bytes': bytes,

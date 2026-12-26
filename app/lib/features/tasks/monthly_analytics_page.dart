@@ -273,7 +273,12 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
               const SizedBox(height: 10),
               LayoutBuilder(
                 builder: (context, constraints) {
-                  final columns = constraints.maxWidth < 560 ? 7 : 10;
+                  final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+                  final columns =
+                      ((constraints.maxWidth + 7) /
+                              ((androidUI ? 34 : 75) * scale + 7))
+                          .floor()
+                          .clamp(1, androidUI ? 7 : 10);
                   final cellWidth =
                       (constraints.maxWidth - (columns - 1) * 7) / columns;
                   return Wrap(
@@ -292,13 +297,14 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                                 counts[index].toString() +
                                 ' задач',
                             child: Container(
-                              height: androidUI ? null : 56,
+                              constraints: const BoxConstraints(minHeight: 56),
                               decoration: BoxDecoration(
                                 color: Color.lerp(
                                   scheme.surfaceContainerHighest,
-                                  androidUI
-                                      ? scheme.primary.withValues(alpha: .28)
-                                      : scheme.primaryContainer,
+                                  Color.alphaBlend(
+                                    scheme.primary.withValues(alpha: .15),
+                                    scheme.surface,
+                                  ),
                                   counts[index] / maximum,
                                 ),
                                 borderRadius: BorderRadius.circular(9),
@@ -317,6 +323,7 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                                     (index + 1).toString(),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w700,
+                                      fontSize: 14,
                                     ),
                                   ),
                                   Text(
@@ -326,7 +333,7 @@ class _MonthlyAnalyticsPageState extends State<MonthlyAnalyticsPage> {
                                               : counts[index].toString())
                                         : counts[index].toString() + ' задач',
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 12,
                                       color: scheme.onSurfaceVariant,
                                     ),
                                   ),

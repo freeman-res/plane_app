@@ -121,7 +121,9 @@ def _event(properties: list[str]) -> dict:
     try:
         if "RECURRENCE-ID" in data or "RDATE" in data or "STATUS" in data and data["STATUS"][0][0] == "CANCELLED":
             raise ValueError("Изменения отдельных экземпляров серии пока не поддерживаются")
-        if len(data.get("RRULE", [])) > 1 or len(data.get("DTSTART", [])) != 1 or len(data.get("DTEND", [])) != 1:
+        deadline_only = "X-WORKNOTES-START-DATE" in data and "DTEND" not in data
+        if (len(data.get("RRULE", [])) > 1 or len(data.get("DTSTART", [])) != 1
+                or (not deadline_only and len(data.get("DTEND", [])) != 1)):
             raise ValueError("Нужны одна дата начала и одна дата окончания")
         result["tags"] = clean_tags([
             tag for raw, _ in data.get("CATEGORIES", []) for tag in _categories(raw)
@@ -129,20 +131,33 @@ def _event(properties: list[str]) -> dict:
         if result["tags"] and ("RRULE" in data or "EXDATE" in data):
             raise ValueError("Категории повторяющегося занятия пока нельзя сохранить")
         start, utc_start = _moment(*data["DTSTART"][0])
-        end, utc_end = _moment(*data["DTEND"][0])
-        if isinstance(start, date) and not isinstance(start, datetime):
+        if not deadline_only:
+            end, utc_end = _moment(*data["DTEND"][0])
+        if deadline_only:
+            first = datetime.strptime(data["X-WORKNOTES-START-DATE"][0][0], "%Y%m%d").date()
+            if (not isinstance(start, datetime) or start.date() < first or start.second
+                    or start.microsecond or "RRULE" in data or "EXDATE" in data):
+                raise ValueError("Неверное время дедлайна")
+            result.update(first_date=first.isoformat(), last_date=start.date().isoformat(),
+                          end_time=start.strftime("%H:%M"))
+        elif isinstance(start, date) and not isinstance(start, datetime):
             if not isinstance(end, date) or isinstance(end, datetime) or end <= start:
                 raise ValueError("У события на весь день неверная дата окончания")
+            if "X-WORKNOTES-START-TIME" in data:
+                clock = datetime.strptime(data["X-WORKNOTES-START-TIME"][0][0], "%H%M")
+                result["start_time"] = clock.strftime("%H:%M")
             result["first_date"] = start.isoformat()
             result["last_date"] = (end - timedelta(days=1)).isoformat()
             if "RRULE" in data or "EXDATE" in data:
                 raise ValueError("Повтор событий на весь день пока нельзя сохранить как серию задач")
         else:
-            if not isinstance(end, datetime) or end.date() != start.date() or end <= start:
+            task_span = "X-WORKNOTES-TASK" in data and "RRULE" not in data
+            if (not isinstance(end, datetime) or end <= start
+                    or (end.date() != start.date() and not task_span)):
                 raise ValueError("Событие должно закончиться после начала в тот же день")
             if start.second or end.second or start.microsecond or end.microsecond:
                 raise ValueError("Поддерживается время с точностью до минуты")
-            result.update(first_date=start.date().isoformat(), last_date=start.date().isoformat(),
+            result.update(first_date=start.date().isoformat(), last_date=end.date().isoformat(),
                           start_time=start.strftime("%H:%M"), end_time=end.strftime("%H:%M"))
             if "RRULE" in data:
                 if utc_start or utc_end:
@@ -221,8 +236,7 @@ def _existing(conn: sqlite3.Connection, event: dict) -> bool:
     match = re.fullmatch(r"(task|schedule)-(\d+)@worknotes\.local", uid)
     if match:
         table = "tasks" if match[1] == "task" else "schedule_entries"
-        day_column = "deadline" if table == "tasks" and event["start_time"] else (
-            "start_date" if table == "tasks" else "first_date")
+        day_column = "start_date" if table == "tasks" else "first_date"
         row = conn.execute(
             f"SELECT title, {day_column}, start_time FROM {table} WHERE id = ?", (int(match[2]),)
         ).fetchone()
@@ -278,7 +292,8 @@ def import_calendar(request: ImportRequest) -> dict[str, int]:
                         raise ValueError(f"{event['title']}: {event['issue']}")
                     if event["repeat_unit"] and kind == "tasks":
                         raise ValueError("Повторяющееся событие можно импортировать только в расписание")
-                    if event["start_time"] is None and kind == "schedule":
+                    if kind == "schedule" and (event["start_time"] is None or event["end_time"] is None
+                                               or event["first_date"] != event["last_date"]):
                         raise ValueError("Событие на весь день можно импортировать только как задачу")
                     if event["tags"] and kind == "schedule":
                         raise ValueError("Категории можно сохранить только у задач")

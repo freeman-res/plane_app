@@ -50,6 +50,7 @@ class _SchedulePageState extends State<SchedulePage> {
   TimelinePeriod? _period;
   DateTime _focusDate = DateUtils.dateOnly(DateTime.now());
   bool _monthView = false;
+  bool _agendaMode = false;
   bool _showEntries = false;
   bool _includeLessons = true;
   int _rangeRequest = 0;
@@ -330,7 +331,7 @@ class _SchedulePageState extends State<SchedulePage> {
   }
 
   Widget _entryCard(ScheduleEntry entry) => Card(
-    color: androidUI ? Theme.of(context).colorScheme.surface : Colors.white,
+    color: Theme.of(context).colorScheme.surface,
     margin: const EdgeInsets.only(bottom: 12),
     child: Padding(
       padding: const EdgeInsets.all(18),
@@ -339,7 +340,10 @@ class _SchedulePageState extends State<SchedulePage> {
         children: [
           Row(
             children: [
-              const Icon(Icons.event_repeat_outlined, color: Color(0xFF4269EF)),
+              Icon(
+                Icons.event_repeat_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -374,7 +378,9 @@ class _SchedulePageState extends State<SchedulePage> {
           Text(
             'С ${entry.firstDate}${entry.endsOn == null ? '' : ' до ${entry.endsOn}'}'
             '  ·  ${_projectLabel(entry.projectId)}',
-            style: const TextStyle(color: Color(0xFF78879C)),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
           if (entry.description.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -386,9 +392,12 @@ class _SchedulePageState extends State<SchedulePage> {
           ],
           if (entry.excludedDates.isNotEmpty) ...[
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'Отменённые даты · нажмите ×, чтобы восстановить',
-              style: TextStyle(fontSize: 12, color: Color(0xFF78879C)),
+              style: TextStyle(
+                fontSize: 12,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
             Wrap(
               spacing: 6,
@@ -489,26 +498,61 @@ class _SchedulePageState extends State<SchedulePage> {
           for (final event in day.schedule)
             if (!widget.onlyWithoutProject || event.projectId == null) event,
     ];
-    if (_dayView) {
-      final date = _iso(_focusDate);
-      final agenda = <(String, String, VoidCallback?, bool)>[
-        for (final lesson in lessons)
-          if (lesson.date == date)
-            (
-              scheduleTime(lesson.startTime),
-              lesson.title,
-              () => _editOccurrence(lesson),
-              true,
-            ),
-        for (final task in tasks)
-          if ((task.deadline ?? task.startDate) == date)
-            (
-              task.startTime == null ? '' : scheduleTime(task.startTime!),
-              task.title,
-              () => widget.onTaskTap(task),
-              false,
-            ),
-      ]..sort((a, b) => a.$1.compareTo(b.$1));
+    if (_dayView || (androidUI && _agendaMode)) {
+      final first = _iso(_dayView ? _focusDate : _firstDay);
+      final last = _iso(_dayView ? _focusDate : _lastDay);
+      final agenda =
+          <
+            ({
+              String day,
+              String time,
+              String title,
+              String label,
+              VoidCallback open,
+              IconData icon,
+            })
+          >[];
+      for (final lesson in lessons) {
+        if (lesson.date.compareTo(first) < 0 || lesson.date.compareTo(last) > 0)
+          continue;
+        final from = scheduleTime(lesson.startTime);
+        agenda.add((
+          day: lesson.date,
+          time: from,
+          title: lesson.title,
+          label: '$from–${scheduleTime(lesson.endTime)}',
+          icon: Icons.school_outlined,
+          open: () => _editOccurrence(lesson),
+        ));
+      }
+      for (final task in tasks) {
+        final day = task.deadline ?? task.startDate;
+        if (day == null || day.compareTo(first) < 0 || day.compareTo(last) > 0)
+          continue;
+        final due = task.deadlineClock;
+        final start = task.startTime == null
+            ? null
+            : scheduleTime(task.startTime!);
+        final label = task.deadline == null
+            ? (start == null ? 'Без срока' : 'Начало в $start')
+            : due == null
+            ? 'До конца дня'
+            : task.startDate == day && start != null
+            ? '$start–$due'
+            : 'До $due';
+        agenda.add((
+          day: day,
+          time: (task.deadline == null ? start : due) ?? '24:00',
+          title: task.title,
+          label: label,
+          icon: Icons.task_alt,
+          open: () => widget.onTaskTap(task),
+        ));
+      }
+      agenda.sort((a, b) {
+        final order = a.day.compareTo(b.day);
+        return order == 0 ? a.time.compareTo(b.time) : order;
+      });
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -518,19 +562,34 @@ class _SchedulePageState extends State<SchedulePage> {
           ),
           const SizedBox(height: 8),
           if (agenda.isEmpty)
-            const ListTile(title: Text('На этот день ничего не запланировано')),
-          for (final item in agenda)
+            ListTile(
+              title: Text(
+                _dayView
+                    ? 'На этот день ничего не запланировано'
+                    : 'На этот период нет событий',
+              ),
+            ),
+          for (final (index, item) in agenda.indexed) ...[
+            if (!_dayView && (index == 0 || item.day != agenda[index - 1].day))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  item.day.split('-').reversed.join('.'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
             Card(
               child: ListTile(
                 leading: Icon(
-                  item.$4 ? Icons.school_outlined : Icons.task_alt,
+                  item.icon,
                   color: Theme.of(context).colorScheme.primary,
                 ),
-                title: Text(item.$2),
-                subtitle: Text(item.$1.isEmpty ? 'Весь день' : item.$1),
-                onTap: item.$3,
+                title: Text(item.title),
+                subtitle: Text(item.label),
+                onTap: item.open,
               ),
             ),
+          ],
           if (tasks.any((e) => e.deadline == null && e.startDate == null))
             ExpansionTile(
               title: const Text('Без даты'),
@@ -556,9 +615,7 @@ class _SchedulePageState extends State<SchedulePage> {
             style: TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w800,
-              color: androidUI
-                  ? Theme.of(context).colorScheme.onSurface
-                  : const Color(0xFF192B45),
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
         ),
@@ -578,9 +635,7 @@ class _SchedulePageState extends State<SchedulePage> {
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w800,
-              color: androidUI
-                  ? Theme.of(context).colorScheme.onSurface
-                  : const Color(0xFF192B45),
+              color: Theme.of(context).colorScheme.onSurface,
             ),
           ),
           const SizedBox(height: 6),
@@ -714,6 +769,22 @@ class _SchedulePageState extends State<SchedulePage> {
                       _loadRange();
                     },
                   ),
+                  if (!_dayView)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () =>
+                            setState(() => _agendaMode = !_agendaMode),
+                        icon: Icon(
+                          _agendaMode
+                              ? Icons.stacked_line_chart
+                              : Icons.view_list_outlined,
+                        ),
+                        label: Text(
+                          _agendaMode ? 'Показать шкалу' : 'Показать список',
+                        ),
+                      ),
+                    ),
                   Row(
                     children: [
                       IconButton(
@@ -789,7 +860,7 @@ class _SchedulePageState extends State<SchedulePage> {
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -797,12 +868,16 @@ class _SchedulePageState extends State<SchedulePage> {
                           style: TextStyle(
                             fontSize: 31,
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF192B45),
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                         ),
                         Text(
                           'Задачи и занятия на одной временной шкале',
-                          style: TextStyle(color: Color(0xFF78879C)),
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ),
@@ -909,18 +984,18 @@ class _SchedulePageState extends State<SchedulePage> {
                     horizontal: 18,
                   ),
                   decoration: BoxDecoration(
-                    color: androidUI
-                        ? Theme.of(context).colorScheme.surface
-                        : Colors.white,
-                    border: Border.all(color: const Color(0xFFE7ECF4)),
+                    color: Theme.of(context).colorScheme.surface,
+                    border: Border.all(
+                      color: Theme.of(context).colorScheme.outlineVariant,
+                    ),
                     borderRadius: BorderRadius.circular(16),
                   ),
-                  child: const Column(
+                  child: Column(
                     children: [
                       Icon(
                         Icons.event_note_outlined,
                         size: 46,
-                        color: Color(0xFF4269EF),
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                       SizedBox(height: 10),
                       Text(

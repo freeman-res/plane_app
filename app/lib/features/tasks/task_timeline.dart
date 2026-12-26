@@ -71,9 +71,14 @@ class _TaskTimelineState extends State<TaskTimeline> {
     super.dispose();
   }
 
+  bool _isInterval(Task task) =>
+      task.startTime != null &&
+      task.endTime != null &&
+      (task.startDate == null || task.startDate == task.deadline);
+
   List<_TimelineItem> _items(CalendarDay day) => [
     for (final task in day.tasks)
-      if (task.startTime != null && task.endTime != null)
+      if (_isInterval(task))
         _TimelineItem(
           key: ValueKey('timeline-task-${task.id}'),
           title: task.title,
@@ -125,6 +130,25 @@ class _TaskTimelineState extends State<TaskTimeline> {
                 color: Color(0xFFE8EDF5),
               ),
             ),
+          // Paint easy-to-tap padding first. A neighbouring event's actual
+          // rectangle always wins hit testing over this transparent padding.
+          for (final slot in placements)
+            if ((slot.end - slot.start) * hourHeight / 60 < 48)
+              Positioned(
+                top: (((slot.start + slot.end) / 120) * hourHeight - 24).clamp(
+                  0,
+                  height - 48,
+                ),
+                left: slot.column * width / slot.columns,
+                width: width / slot.columns,
+                height: 48,
+                child: GestureDetector(
+                  key: ValueKey('timeline-hit-${day.date}-${slot.index}'),
+                  excludeFromSemantics: true,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: items[slot.index].onTap,
+                ),
+              ),
           for (final slot in placements)
             Positioned(
               top: slot.start / 60 * hourHeight,
@@ -300,7 +324,7 @@ class _TaskTimelineState extends State<TaskTimeline> {
                               child: Padding(
                                 padding: EdgeInsets.only(top: 5),
                                 child: Text(
-                                  'Весь\nдень',
+                                  'Сроки',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(fontSize: 11),
                                 ),
@@ -321,10 +345,12 @@ class _TaskTimelineState extends State<TaskTimeline> {
                                     runSpacing: 4,
                                     children: [
                                       for (final task in day.tasks)
-                                        if (task.startTime == null)
+                                        if (!_isInterval(task))
                                           ActionChip(
                                             label: Text(
-                                              task.title,
+                                              task.deadlineClock == null
+                                                  ? task.title
+                                                  : 'До ${task.deadlineClock} · ${task.title}',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                             ),

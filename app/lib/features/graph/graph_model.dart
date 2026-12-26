@@ -134,9 +134,10 @@ class TaskGraph {
           project: t['project_id'],
           status: t['status'],
           overdue:
-              t['status'] != 'done' &&
-              t['deadline'] != null &&
-              (t['deadline'] as String).compareTo(day) < 0,
+              t['is_overdue'] as bool? ??
+              (t['status'] != 'done' &&
+                  t['deadline'] != null &&
+                  (t['deadline'] as String).compareTo(day) < 0),
         ),
       );
     }

@@ -6,6 +6,7 @@ class Task {
     required this.status,
     this.projectId,
     this.parentId,
+    this.attachmentCount = 0,
     this.deadline,
     this.startDate,
     this.startTime,
@@ -27,6 +28,7 @@ class Task {
   final String status;
   final int? projectId;
   final int? parentId;
+  final int attachmentCount;
   final String? deadline;
   final String? startDate;
   final String? startTime;
@@ -44,6 +46,15 @@ class Task {
   final String? deletedAt;
   final DateTime? completedAt;
   final String? seriesId;
+
+  String? get deadlineClock => endTime?.substring(0, 5);
+
+  DateTime? get timedDeadline {
+    final day = DateTime.tryParse(deadline ?? '');
+    if (day == null || endTime == null) return null;
+    final parts = endTime!.split(':');
+    return DateTime(day.year, day.month, day.day, int.parse(parts[0]), int.parse(parts[1]));
+  }
 
   bool get isDone => status == 'done';
 
@@ -79,6 +90,7 @@ class Task {
       status: json['status'] as String,
       projectId: json['project_id'] as int?,
       parentId: json['parent_id'] as int?,
+      attachmentCount: json['attachment_count'] as int? ?? 0,
       deadline: json['deadline'] as String?,
       startDate: json['start_date'] as String?,
       startTime: json['start_time'] as String?,

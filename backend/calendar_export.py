@@ -53,10 +53,17 @@ def build_calendar(kind: ExportKind = "all", project_id: int | None = None,
             lines += ["BEGIN:VEVENT", f"UID:task-{task.id}@worknotes.local", f"DTSTAMP:{now}",
                       f"SUMMARY:{_escape(task.title)}", f"DESCRIPTION:{_escape(task.description)}"]
             if task.deadline is not None and task.start_time is not None and task.end_time is not None:
-                lines += [f"DTSTART:{_stamp(task.deadline, task.start_time)}",
+                lines += [f"DTSTART:{_stamp(task.start_date, task.start_time)}",
+                          "X-WORKNOTES-TASK:TRUE",
                           f"DTEND:{_stamp(task.deadline, task.end_time)}"]
+            elif task.deadline is not None and task.end_time is not None:
+                # A deadline is a point in time. Preserve its planning start on re-import.
+                lines += [f"DTSTART:{_stamp(task.deadline, task.end_time)}",
+                          f"X-WORKNOTES-START-DATE:{task.start_date:%Y%m%d}"]
             else:
                 first = task.start_date
+                if task.start_time is not None:
+                    lines.append(f"X-WORKNOTES-START-TIME:{task.start_time:%H%M}")
                 last = task.deadline or first
                 lines += [f"DTSTART;VALUE=DATE:{first:%Y%m%d}",
                           f"DTEND;VALUE=DATE:{last + timedelta(days=1):%Y%m%d}"]

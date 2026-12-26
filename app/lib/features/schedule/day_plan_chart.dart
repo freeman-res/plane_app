@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/project.dart';
 import '../tasks/task.dart';
+import '../tasks/timeline_layout.dart' show minuteOfDay;
 import 'schedule_entry.dart';
 
 /// Dates are whole calendar days; UTC arithmetic avoids daylight saving shifts.
@@ -264,7 +265,7 @@ class DayPlanChart extends StatelessWidget {
         children: [
           Text(
             _weekdays[date.weekday - 1],
-            style: const TextStyle(fontSize: 10, color: Color(0xFF536253)),
+            style: const TextStyle(fontSize: 12, color: Color(0xFF536253)),
           ),
           const SizedBox(height: 2),
           Text(
@@ -288,22 +289,34 @@ class DayPlanChart extends StatelessWidget {
     final start = DateTime.tryParse(task.startDate ?? '') ?? end;
     final span = visibleDaySpan(start, end, firstDay, lastDay)!;
     final color = _color(task.projectId);
-    final caption =
-        task.startTime != null &&
-            task.endTime != null &&
-            dayOffset(start, end) == 0
-        ? '${task.title} · ${scheduleTime(task.startTime!)}–${scheduleTime(task.endTime!)}'
-        : task.title;
+    // Clip only the boundaries that lie outside the visible dates.
+    final sameDay = dayOffset(start, end) == 0;
+    final startFraction = !start.isBefore(firstDay) && task.startTime != null
+        ? minuteOfDay(task.startTime!) / 1440
+        : 0.0;
+    final endFraction = task.endTime == null || end.isAfter(lastDay)
+        ? 1.0
+        : minuteOfDay(task.endTime!) / 1440;
+    final time = task.deadlineClock == null
+        ? ''
+        : task.startTime != null && sameDay
+        ? '${scheduleTime(task.startTime!)}–${task.deadlineClock}'
+        : 'до ${task.deadlineClock}';
+    final caption = time.isEmpty ? task.title : '$time · ${task.title}';
+    final startClock = task.startTime == null
+        ? ''
+        : ' ${scheduleTime(task.startTime!)}';
+    final endClock = task.deadlineClock == null ? '' : ' ${task.deadlineClock}';
     return _bar(
       barKey: ValueKey('day-plan-task-${task.id}'),
       row: row,
-      left: span.first * dayWidth,
-      width: span.length * dayWidth,
+      left: (span.first + startFraction) * dayWidth,
+      width: (span.length - 1 + endFraction - startFraction) * dayWidth,
       chartWidth: chartWidth,
       color: color,
       caption: caption,
       hint:
-          '${task.title} · ${task.startDate ?? task.deadline} → ${task.deadline}',
+          '${task.title} · ${task.startDate ?? task.deadline}$startClock → ${task.deadline}$endClock',
       onTap: () => onTaskTap(task),
       done: task.isDone,
     );
@@ -317,10 +330,15 @@ class DayPlanChart extends StatelessWidget {
   ) {
     final offset = dayOffset(firstDay, DateTime.parse(event.date));
     return _bar(
-      barKey: ValueKey('day-plan-lesson-${event.scheduleId}-${event.originalDate ?? event.date}'),
+      barKey: ValueKey(
+        'day-plan-lesson-${event.scheduleId}-${event.originalDate ?? event.date}',
+      ),
       row: row,
-      left: offset * dayWidth,
-      width: dayWidth,
+      left: (offset + minuteOfDay(event.startTime) / 1440) * dayWidth,
+      width:
+          (minuteOfDay(event.endTime) - minuteOfDay(event.startTime)) /
+          1440 *
+          dayWidth,
       chartWidth: chartWidth,
       color: const Color(0xFFD28A31),
       caption: '${scheduleTime(event.startTime)} ${event.title}',
@@ -353,76 +371,78 @@ class DayPlanChart extends StatelessWidget {
       4.0,
       math.min(left + 4, chartWidth - captionWidth - 4),
     );
+    final hitLeft = math.min(left, captionLeft);
+    final hitRight = math.max(left + width, captionLeft + captionWidth);
     return Positioned(
-      left: 0,
-      right: 0,
+      left: hitLeft,
+      width: hitRight - hitLeft,
       top: row * _rowHeight,
       height: _rowHeight,
-      child: Stack(
-        children: [
-          Positioned(
-            left: left + 4,
-            top: 37,
-            width: math.max(width - 8, 8),
-            height: 13,
-            child: Tooltip(
-              message: hint,
-              child: Material(
-                key: barKey,
-                color: color.withValues(alpha: done ? .47 : .94),
-                borderRadius: BorderRadius.circular(7),
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            left: captionLeft,
-            top: 5,
-            width: captionWidth,
-            height: 29,
-            child: Tooltip(
-              message: hint,
-              child: Material(
-                color: Colors.white.withValues(alpha: .94),
-                borderRadius: BorderRadius.circular(7),
-                child: InkWell(
-                  onTap: onTap,
-                  borderRadius: BorderRadius.circular(7),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 5,
-                        height: 17,
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          caption,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: done
-                                ? const Color(0xFF7B8BA2)
-                                : const Color(0xFF101710),
-                          ),
-                        ),
-                      ),
-                    ],
+      child: Tooltip(
+        message: hint,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(8),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: left - hitLeft,
+                  top: 37,
+                  width: math.max(width, 2.0),
+                  height: 13,
+                  child: DecoratedBox(
+                    key: barKey,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: done ? .47 : .94),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
                   ),
                 ),
-              ),
+                Positioned(
+                  left: captionLeft - hitLeft,
+                  top: 5,
+                  width: captionWidth,
+                  height: 29,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: .94),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 5,
+                          height: 17,
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(3),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            caption,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: done
+                                  ? const Color(0xFF455468)
+                                  : const Color(0xFF101710),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

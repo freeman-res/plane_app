@@ -2,6 +2,7 @@ import 'dart:io' show FileSystemException;
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 
 import '../../ui/app_theme.dart';
 import 'graph_layout.dart';
@@ -39,7 +40,7 @@ class _GraphCanvasState extends State<GraphCanvas> {
   final _surface = GlobalKey();
   Map<String, Offset> _positions = {};
   List<Edge> _edges = [];
-  String? _hover, _origin;
+  String? _hover, _origin, _focused;
   Offset? _drag;
   Offset? _previousPosition;
   String? _folder;
@@ -344,7 +345,9 @@ class _GraphCanvasState extends State<GraphCanvas> {
   Widget _node(String key, Set<String>? emphasis) {
     final graph = widget.graph, node = graph.nodes[key]!;
     final destination = _folder == key;
-    final selected = destination || widget.selected == key || _hover == key;
+    final focused = _focused == key;
+    final selected =
+        focused || destination || widget.selected == key || _hover == key;
     final isParent = graph.children.containsKey(key);
     final radius =
         (node.kind == 'p'
@@ -368,118 +371,155 @@ class _GraphCanvasState extends State<GraphCanvas> {
       key: ValueKey('node-$key'),
       left: point.dx - 69,
       top: point.dy - 32,
-      child: MouseRegion(
-        cursor: widget.linking && node.kind != 'p'
-            ? SystemMouseCursors.precise
-            : SystemMouseCursors.grab,
-        onEnter: (_) => setState(() => _hover = key),
-        onExit: (_) {
-          if (mounted && _hover == key) setState(() => _hover = null);
+      child: Focus(
+        key: ValueKey('graph-focus-$key'),
+        onFocusChange: (hasFocus) {
+          if (!mounted || (!hasFocus && _focused != key)) return;
+          setState(() => _focused = hasFocus ? key : null);
+          if (hasFocus) _center(key);
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.deferToChild,
-          onTap: () => widget.onPick(key),
-          onDoubleTap: () => widget.onOpen(key),
-          onPanUpdate: (d) => _pan(key, d),
-          onPanEnd: (_) => _finishDrag(key),
-          onPanCancel: () {
-            if (mounted) _finishDrag(key, cancel: true);
-          },
-          child: Opacity(
-            opacity: destination || emphasis == null || emphasis.contains(key)
-                ? 1
-                : .63,
-            child: SizedBox(
-              width: 138,
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 64,
-                    width: 64,
-                    child: Center(
-                      child: Container(
-                        width: radius * 2,
-                        height: radius * 2,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(
-                            node.kind == 'p'
-                                ? 10
-                                : node.kind == 'n'
-                                ? 4
-                                : radius,
-                          ),
-                          color: color,
-                          border: Border.all(
-                            width: danger ? 3 : 1.6,
-                            color: danger
-                                ? const Color(0xffff5369)
-                                : Colors.white,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: color.withValues(
-                                alpha: selected ? 0.25 : .12,
+        onKeyEvent: (_, event) {
+          final input = event.logicalKey;
+          final open =
+              input == LogicalKeyboardKey.enter ||
+              input == LogicalKeyboardKey.numpadEnter;
+          if (!open && input != LogicalKeyboardKey.space)
+            return KeyEventResult.ignored;
+          if (event is KeyDownEvent) {
+            if (open) {
+              widget.onOpen(key);
+            } else {
+              widget.onPick(key);
+            }
+          }
+          return KeyEventResult.handled;
+        },
+        child: Semantics(
+          button: true,
+          selected: widget.selected == key,
+          hint: 'Enter — открыть, пробел — выбрать',
+          onTap: () => widget.onOpen(key),
+          child: MouseRegion(
+            cursor: widget.linking && node.kind != 'p'
+                ? SystemMouseCursors.precise
+                : SystemMouseCursors.grab,
+            onEnter: (_) => setState(() => _hover = key),
+            onExit: (_) {
+              if (mounted && _hover == key) setState(() => _hover = null);
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.deferToChild,
+              onTap: () => widget.onPick(key),
+              onDoubleTap: () => widget.onOpen(key),
+              onPanUpdate: (d) => _pan(key, d),
+              onPanEnd: (_) => _finishDrag(key),
+              onPanCancel: () {
+                if (mounted) _finishDrag(key, cancel: true);
+              },
+              child: Opacity(
+                opacity:
+                    focused ||
+                        destination ||
+                        emphasis == null ||
+                        emphasis.contains(key)
+                    ? 1
+                    : .63,
+                child: SizedBox(
+                  width: 138,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 64,
+                        width: 64,
+                        child: Center(
+                          child: Container(
+                            width: radius * 2,
+                            height: radius * 2,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(
+                                node.kind == 'p'
+                                    ? 10
+                                    : node.kind == 'n'
+                                    ? 4
+                                    : radius,
                               ),
-                              spreadRadius: destination
-                                  ? 12
-                                  : selected
-                                  ? 6
-                                  : 1,
-                              blurRadius: 3,
+                              color: color,
+                              border: Border.all(
+                                width: danger ? 3 : 1.6,
+                                color: danger
+                                    ? const Color(0xffff5369)
+                                    : Colors.white,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: color.withValues(
+                                    alpha: selected ? 0.25 : .12,
+                                  ),
+                                  spreadRadius: destination
+                                      ? 12
+                                      : selected
+                                      ? 6
+                                      : 1,
+                                  blurRadius: 3,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                        child: Icon(
-                          node.kind == 'p'
-                              ? (destination
-                                    ? Icons.create_new_folder_outlined
-                                    : Icons.folder_outlined)
-                              : node.kind == 'n'
-                              ? Icons.notes
-                              : node.done
-                              ? Icons.check
-                              : graph.blocked.contains(key)
-                              ? Icons.lock_outline
-                              : isParent
-                              ? Icons.account_tree_outlined
-                              : Icons.circle,
-                          size:
-                              node.task &&
-                                  !node.done &&
-                                  !isParent &&
-                                  !graph.blocked.contains(key)
-                              ? 6
-                              : radius,
-                          color: AppTheme.ink,
+                            child: Icon(
+                              node.kind == 'p'
+                                  ? (destination
+                                        ? Icons.create_new_folder_outlined
+                                        : Icons.folder_outlined)
+                                  : node.kind == 'n'
+                                  ? Icons.notes
+                                  : node.done
+                                  ? Icons.check
+                                  : graph.blocked.contains(key)
+                                  ? Icons.lock_outline
+                                  : isParent
+                                  ? Icons.account_tree_outlined
+                                  : Icons.circle,
+                              size:
+                                  node.task &&
+                                      !node.done &&
+                                      !isParent &&
+                                      !graph.blocked.contains(key)
+                                  ? 6
+                                  : radius,
+                              color: AppTheme.ink,
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: selected ? AppTheme.lime : AppTheme.ink,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    child: Text(
-                      node.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.2,
-                        fontWeight: selected || node.kind == 'p'
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: selected ? AppTheme.ink : Colors.white,
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? AppTheme.lime : AppTheme.ink,
+                          border: focused
+                              ? Border.all(color: Colors.white, width: 2)
+                              : null,
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: Text(
+                          node.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.2,
+                            fontWeight: selected || node.kind == 'p'
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                            color: selected ? AppTheme.ink : Colors.white,
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -497,7 +537,7 @@ class _GraphCanvasState extends State<GraphCanvas> {
           if (mounted) _restoreView();
         });
       }
-      final key = _hover ?? widget.selected;
+      final key = _focused ?? _hover ?? widget.selected;
       final emphasis = key == null ? null : widget.graph.nearby(key, 1);
       final path = widget.graph.critical;
       return Stack(

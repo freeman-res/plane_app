@@ -1,6 +1,6 @@
 from collections import defaultdict, deque
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
 import json
 import sqlite3
 
@@ -40,13 +40,17 @@ def remove_link(link_id: int) -> bool:
 
 
 def duration(task):
-    if task["start_time"] and task["end_time"]:
-        def minutes(value):
-            return int(value[:2]) * 60 + int(value[3:5])
-        return minutes(task["end_time"]) - minutes(task["start_time"])
+    if not task["deadline"]:
+        return 1440  # Keep the one-day estimate for tasks without a deadline.
+
+    def minutes(value):
+        return int(value[:2]) * 60 + int(value[3:5])
+
     start = date.fromisoformat(task["start_date"])
-    end = date.fromisoformat(task["deadline"]) if task["deadline"] else start
-    return ((end - start).days + 1) * 1440
+    end = date.fromisoformat(task["deadline"])
+    first = minutes(task["start_time"]) if task["start_time"] else 0
+    last = minutes(task["end_time"]) if task["end_time"] else 1440
+    return (end - start).days * 1440 + last - first
 
 
 def critical_path(tasks, links, project_id=None):
@@ -99,7 +103,13 @@ def graph(day: date | None = None, project_id: int | None = None):
         for entity, payload in rows:
             groups[entity].append(json.loads(payload))
     tasks = {t["id"]: t for t in groups["tasks"] if not t["deleted_at"]}
+    clock = datetime.now().strftime("%H:%M") if day == today else "23:59"
     for task in tasks.values():
+        due = task["deadline"]
+        task["is_overdue"] = bool(due and task["status"] != "done" and (
+            due < day.isoformat() or
+            (due == day.isoformat() and task["end_time"] and task["end_time"] <= clock)
+        ))
         if task["parent_id"] not in tasks:
             task["parent_id"] = None
     links = [l for l in groups["task_links"] if l["source"] in tasks and l["target"] in tasks]

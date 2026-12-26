@@ -5,6 +5,7 @@ class CalendarImportItem {
     required this.firstDate,
     required this.lastDate,
     required this.startTime,
+    this.endTime,
     required this.repeatUnit,
     required this.repeatInterval,
     required this.issue,
@@ -17,6 +18,20 @@ class CalendarImportItem {
   final String? firstDate;
   final String? lastDate;
   final String? startTime;
+  final String? endTime;
+
+  bool get canSchedule =>
+      startTime != null &&
+      endTime != null &&
+      firstDate == lastDate &&
+      tags.isEmpty;
+  String get preferredKind =>
+      !canSchedule ||
+          (repeatUnit == null &&
+              uid.startsWith('task-') &&
+              uid.endsWith('@worknotes.local'))
+      ? 'tasks'
+      : 'schedule';
   final String? repeatUnit;
   final int repeatInterval;
   final String? issue;
@@ -32,6 +47,7 @@ class CalendarImportItem {
         firstDate: json['first_date'] as String?,
         lastDate: json['last_date'] as String?,
         startTime: json['start_time'] as String?,
+        endTime: json['end_time'] as String?,
         repeatUnit: json['repeat_unit'] as String?,
         repeatInterval: json['repeat_interval'] as int? ?? 1,
         issue: json['issue'] as String?,

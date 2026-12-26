@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../projects/project.dart';
 import 'task.dart';
+import '../notes/note_file_dialog.dart';
+import 'task_files_dialog.dart';
 
 class TaskDraft {
   const TaskDraft(
@@ -20,6 +22,7 @@ class TaskDraft {
     required this.tags,
     this.deadline,
     this.repeat,
+    this.file,
   });
 
   final String title;
@@ -35,12 +38,14 @@ class TaskDraft {
   final List<String> tags;
   final String? deadline;
   final Map<String, Object>? repeat;
+  final NotePickedFile? file;
 }
 
 class TaskDialog extends StatefulWidget {
   const TaskDialog({
     super.key,
     this.task,
+    this.onFiles,
     this.parentTitle,
     this.projects = const [],
     this.selectedProjectId,
@@ -48,6 +53,7 @@ class TaskDialog extends StatefulWidget {
   });
 
   final Task? task;
+  final VoidCallback? onFiles;
   final String? parentTitle;
   final List<Project> projects;
   final int? selectedProjectId;
@@ -70,6 +76,7 @@ class _TaskDialogState extends State<TaskDialog> {
   late DateTime _startDate;
   DateTime? _deadline;
   TimeOfDay? _startTime;
+  bool _automaticStart = false;
   TimeOfDay? _endTime;
   String _unit = 'once';
   int _interval = 1;
@@ -99,7 +106,10 @@ class _TaskDialogState extends State<TaskDialog> {
         DateTime.tryParse(widget.task?.startDate ?? '') ??
         DateUtils.dateOnly(DateTime.now());
     _deadline = DateTime.tryParse(widget.task?.deadline ?? '');
-    _startTime = _parseTime(widget.task?.startTime);
+    _automaticStart = widget.task == null;
+    _startTime = _automaticStart
+        ? TimeOfDay.now()
+        : _parseTime(widget.task?.startTime);
     _endTime = _parseTime(widget.task?.endTime);
   }
 
@@ -146,13 +156,38 @@ class _TaskDialogState extends State<TaskDialog> {
     }
   }
 
+  NotePickedFile? _file;
+  String? _fileError;
+  bool _picking = false;
+
+  Future<void> _pick() async {
+    setState(() {
+      _picking = true;
+      _fileError = null;
+    });
+    try {
+      final file = await pickTaskFile();
+      if (mounted && file != null) setState(() => _file = file);
+    } catch (e) {
+      if (mounted) setState(() => _fileError = e.toString());
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
+    if (_automaticStart) {
+      final now = DateTime.now();
+      _startDate = DateUtils.dateOnly(now);
+      _startTime = TimeOfDay.fromDateTime(now);
+    }
     if (_deadline != null && _deadline!.isBefore(_startDate)) {
       setState(() => _invalidDates = true);
       return;
     }
-    if (_startTime != null &&
+    if (DateUtils.isSameDay(_startDate, _deadline) &&
+        _startTime != null &&
         _endTime != null &&
         (_startTime!.hour * 60 + _startTime!.minute >=
             _endTime!.hour * 60 + _endTime!.minute)) {
@@ -173,6 +208,7 @@ class _TaskDialogState extends State<TaskDialog> {
         _descriptionController.text.trim(),
         _projectId,
         status: _status,
+        file: _file,
         priority: _priority,
         urgent: switch (_urgency) {
           'urgent' => true,
@@ -241,15 +277,22 @@ class _TaskDialogState extends State<TaskDialog> {
   Future<void> _chooseTime({required bool start}) async {
     final selected = await showTimePicker(
       context: context,
-      initialTime:
-          (start ? _startTime : _endTime) ??
-          const TimeOfDay(hour: 10, minute: 0),
+      helpText: start ? 'Время начала' : 'Время дедлайна',
+      initialTime: start
+          ? _startTime ?? const TimeOfDay(hour: 9, minute: 0)
+          : _endTime ?? const TimeOfDay(hour: 16, minute: 0),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+        child: child!,
+      ),
     );
     if (selected != null && mounted) {
       setState(() {
         if (start) {
+          _automaticStart = false;
           _startTime = selected;
         } else {
+          _deadline ??= _startDate;
           _endTime = selected;
         }
         _timeError = null;
@@ -266,7 +309,9 @@ class _TaskDialogState extends State<TaskDialog> {
     );
     if (selected != null && mounted) {
       setState(() {
+        _automaticStart = false;
         _startDate = selected;
+        _timeError = null;
         _invalidDates = false;
       });
     }
@@ -284,6 +329,7 @@ class _TaskDialogState extends State<TaskDialog> {
     if (selected != null && mounted) {
       setState(() {
         _deadline = selected;
+        _timeError = null;
         _invalidDates = false;
       });
     }
@@ -334,6 +380,45 @@ class _TaskDialogState extends State<TaskDialog> {
                   border: OutlineInputBorder(),
                 ),
               ),
+              const SizedBox(height: 12),
+              if (widget.onFiles != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onFiles,
+                  icon: const Icon(Icons.attach_file),
+                  label: const Text('Файлы задачи'),
+                )
+              else if (widget.task == null) ...[
+                if (_file == null)
+                  OutlinedButton.icon(
+                    onPressed: _picking ? null : _pick,
+                    icon: const Icon(Icons.attach_file),
+                    label: const Text('Прикрепить файл'),
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(child: Text(_file!.name)),
+                      IconButton(
+                        tooltip: 'Убрать файл',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() => _file = null),
+                      ),
+                    ],
+                  ),
+                Text(
+                  _unit != 'once'
+                      ? 'Файл прикрепится к первой задаче серии.'
+                      : fileHint,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                if (_fileError != null)
+                  Text(
+                    _fileError!,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+              ],
               const SizedBox(height: 12),
               TextFormField(
                 controller: _tagsController,
@@ -459,14 +544,42 @@ class _TaskDialogState extends State<TaskDialog> {
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: _chooseStartDate,
-                  icon: const Icon(Icons.play_circle_outline, size: 18),
-                  label: Text('Начало: ${_displayDate(_startDate)}'),
-                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: _chooseStartDate,
+                    icon: const Icon(Icons.play_circle_outline, size: 18),
+                    label: Text('Начало: ${_displayDate(_startDate)}'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: () => _chooseTime(start: true),
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text(
+                      _startTime == null
+                          ? 'Время начала'
+                          : _isoTime(_startTime!),
+                    ),
+                  ),
+                  if (_startTime != null)
+                    IconButton(
+                      tooltip: 'Убрать время начала',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() {
+                        _automaticStart = false;
+                        _startTime = null;
+                        _timeError = null;
+                      }),
+                    ),
+                ],
               ),
+              if (_automaticStart)
+                Text(
+                  'Начало — в момент создания задачи.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -486,7 +599,7 @@ class _TaskDialogState extends State<TaskDialog> {
                       tooltip: 'Убрать дедлайн',
                       onPressed: () => setState(() {
                         _deadline = null;
-                        _startTime = null;
+                        _timeError = null;
                         _endTime = null;
                       }),
                       icon: const Icon(Icons.close_rounded),
@@ -502,42 +615,34 @@ class _TaskDialogState extends State<TaskDialog> {
                   ),
                 ),
               const SizedBox(height: 12),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Указать время в день дедлайна'),
-                subtitle: const Text(
-                  'Без времени задача показывается весь день',
-                ),
-                value: _startTime != null && _endTime != null,
-                onChanged: (enabled) => setState(() {
-                  if (enabled) {
-                    _deadline ??= _startDate;
-                    _startTime = const TimeOfDay(hour: 10, minute: 0);
-                    _endTime = const TimeOfDay(hour: 11, minute: 0);
-                  } else {
-                    _startTime = null;
-                    _endTime = null;
-                  }
-                  _timeError = null;
-                }),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.schedule),
+                      onPressed: () => _chooseTime(start: false),
+                      label: Text(
+                        _endTime == null
+                            ? 'Указать время дедлайна'
+                            : 'До ${_isoTime(_endTime!)}',
+                      ),
+                    ),
+                  ),
+                  if (_endTime != null)
+                    IconButton(
+                      tooltip: 'Убрать время',
+                      icon: const Icon(Icons.close),
+                      onPressed: () => setState(() {
+                        _endTime = null;
+                        _timeError = null;
+                      }),
+                    ),
+                ],
               ),
-              if (_startTime != null && _endTime != null)
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _chooseTime(start: true),
-                        child: Text('С ${_isoTime(_startTime!)}'),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () => _chooseTime(start: false),
-                        child: Text('До ${_isoTime(_endTime!)}'),
-                      ),
-                    ),
-                  ],
+              if (_endTime == null)
+                Text(
+                  'Без времени срок действует до конца дня.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               if (widget.task == null) ...[
                 const SizedBox(height: 12),
@@ -656,7 +761,7 @@ class _TaskDialogState extends State<TaskDialog> {
           child: const Text('Отмена'),
         ),
         FilledButton(
-          onPressed: _submit,
+          onPressed: _picking ? null : _submit,
           child: Text(widget.task == null ? 'Создать' : 'Сохранить'),
         ),
       ],

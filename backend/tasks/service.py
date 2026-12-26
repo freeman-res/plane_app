@@ -123,7 +123,7 @@ def update_task(task_id: int, update: TaskUpdate) -> Task | None:
     if deadline is not None and deadline < start_date:
         raise InvalidDateRange
     try:
-        check_task_time(deadline,
+        check_task_time(start_date, deadline,
                         changes.get("start_time", current.start_time),
                         changes.get("end_time", current.end_time))
     except ValueError as exc:

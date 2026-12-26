@@ -130,6 +130,9 @@ void main() {
           expect(find.text('День'), findsOneWidget);
           expect(find.textContaining('Собрать экран'), findsOneWidget);
           await tap('Неделя');
+          await tap('Показать список');
+          expect(find.text('Занятия и сроки задач'), findsOneWidget);
+          await tap('Показать шкалу');
           await tap('День');
           await tap('Заметки');
           expect(find.byTooltip('Новая заметка'), findsOneWidget);

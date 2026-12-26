@@ -12,17 +12,17 @@ MoscowCategory = Literal["must", "should", "could", "wont"]
 SortBy = Literal["priority", "deadline"]
 
 
-def check_task_time(deadline: date | None, start: time | None,
+def check_task_time(start_date: date, deadline: date | None, start: time | None,
                     end: time | None) -> None:
     if start is None and end is None:
         return
-    if deadline is None or start is None or end is None:
-        raise ValueError("Timed tasks require a deadline, start_time and end_time")
-    if start.tzinfo is not None or end.tzinfo is not None:
+    if end is not None and deadline is None:
+        raise ValueError("end_time requires a deadline")
+    if any(t.tzinfo is not None for t in (start, end) if t is not None):
         raise ValueError("Use local time without a timezone offset")
-    if start.second or start.microsecond or end.second or end.microsecond:
+    if any(t.second or t.microsecond for t in (start, end) if t is not None):
         raise ValueError("Use minute precision for task time")
-    if start >= end:
+    if start_date == deadline and start is not None and end is not None and start >= end:
         raise ValueError("end_time must be later than start_time on the same day")
 
 
@@ -66,12 +66,15 @@ class TaskCreate(BaseModel):
     def check_dates(self) -> "TaskCreate":
         if self.deadline is not None and self.deadline < self.start_date:
             raise ValueError("Deadline cannot be earlier than start date")
-        check_task_time(self.deadline, self.start_time, self.end_time)
+        if "start_time" not in self.model_fields_set and self.start_date == date.today():
+            self.start_time = datetime.now().time().replace(second=0, microsecond=0)
+        check_task_time(self.start_date, self.deadline, self.start_time, self.end_time)
         return self
 
 
 class Task(TaskCreate):
     id: int
+    attachment_count: int = 0
     deleted_at: datetime | None = None
     completed_at: datetime | None = None
     series_id: str | None = None
@@ -79,11 +82,11 @@ class Task(TaskCreate):
     @computed_field
     @property
     def is_overdue(self) -> bool:
-        return (
-            self.status != "done"
-            and self.deadline is not None
-            and self.deadline < date.today()
-        )
+        if self.status == "done" or self.deadline is None:
+            return False
+        if self.end_time is None:
+            return self.deadline < date.today()
+        return datetime.now() >= datetime.combine(self.deadline, self.end_time)
 
     @computed_field
     @property

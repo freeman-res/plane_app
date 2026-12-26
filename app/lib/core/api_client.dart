@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
+
+import '../features/tasks/task_attachment.dart';
 
 import 'package:http/http.dart' as http;
 
@@ -37,6 +40,31 @@ class ApiClient {
   final http.Client _client;
   final Uri _baseUrl;
   static const _timeout = Duration(seconds: 10);
+
+  Uri _taskFiles(int taskId, [int? fileId]) =>
+      _uri('/tasks/$taskId/attachments${fileId == null ? '' : '/$fileId'}');
+
+  Future<List<TaskAttachment>> getTaskFiles(int taskId) async {
+    final response = await _send(_client.get(_taskFiles(taskId)));
+    final rows = jsonDecode(utf8.decode(response.bodyBytes)) as List;
+    return rows.map((row) => TaskAttachment.fromJson(row)).toList();
+  }
+
+  Future<TaskAttachment> uploadTaskFile(int taskId, String name, Uint8List bytes) async {
+    final uri = _taskFiles(taskId).replace(queryParameters: {'filename': name});
+    final response = await _send(_client.post(uri,
+        headers: {'Content-Type': 'application/octet-stream'}, body: bytes),
+        timeout: const Duration(minutes: 2));
+    return TaskAttachment.fromJson(jsonDecode(utf8.decode(response.bodyBytes)));
+  }
+
+  Future<Uint8List> downloadTaskFile(int taskId, int fileId) async =>
+      (await _send(_client.get(_taskFiles(taskId, fileId)),
+          timeout: const Duration(minutes: 2))).bodyBytes;
+
+  Future<void> deleteTaskFile(int taskId, int fileId) async {
+    await _send(_client.delete(_taskFiles(taskId, fileId)));
+  }
 
   Future<List<ChecklistItem>> getChecklist(int taskId) async {
     final response = await _send(_client.get(_uri('/tasks/$taskId/checklist')));
@@ -79,10 +107,10 @@ class ApiClient {
 
   Uri _uri(String path) => _baseUrl.resolve(path);
 
-  Future<http.Response> _send(Future<http.Response> request) async {
+  Future<http.Response> _send(Future<http.Response> request, {Duration timeout = _timeout}) async {
     late final http.Response response;
     try {
-      response = await request.timeout(_timeout);
+      response = await request.timeout(timeout);
     } on TimeoutException {
       throw const ApiException(
         'Нет связи с сервером. Проверь, что FastAPI запущен на порту 8000.',
@@ -398,7 +426,8 @@ class ApiClient {
           if (status != null) 'status': status,
           if (startDate != null) 'start_date': startDate,
           if (deadline != null) 'deadline': deadline,
-          if (startTime != null) 'start_time': startTime,
+          // An explicit null preserves the user's choice to clear the clock.
+          if (startTime != null || startDate != null) 'start_time': startTime,
           if (endTime != null) 'end_time': endTime,
           if (priority != null) 'priority': priority,
           if (urgent != null) 'urgent': urgent,

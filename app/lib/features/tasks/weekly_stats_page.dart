@@ -13,6 +13,7 @@ class WeeklyStatsPage extends StatefulWidget {
     required this.tasks,
     this.projectId,
     this.onOpenTask,
+    this.onDeleteTask,
     this.onMenu,
     required this.projects,
     this.onCreateTask,
@@ -23,6 +24,7 @@ class WeeklyStatsPage extends StatefulWidget {
   final VoidCallback? onCreateTask;
   final int? projectId;
   final ValueChanged<Task>? onOpenTask;
+  final ValueChanged<Task>? onDeleteTask;
   final VoidCallback? onMenu;
 
   @override
@@ -66,6 +68,12 @@ class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
     return 'Проект #' + task.projectId.toString();
   }
 
+  Widget? _deleteButton(Task task) => widget.onDeleteTask == null ? null : IconButton(
+    tooltip: 'В корзину · ${task.title}',
+    icon: const Icon(Icons.delete_outline),
+    onPressed: () => widget.onDeleteTask!(task),
+  );
+
   void _moveWeek(int delta) => setState(() {
     _week = _week.add(Duration(days: delta * 7));
     _selectedDay = _selectedDay.add(Duration(days: delta * 7));
@@ -100,10 +108,11 @@ class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
           ),
           title: Text(task.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text(
-            [_project(task), if (task.isOverdue) 'Просрочено'].join(' · '),
+            [_project(task), if (task.deadlineClock != null) 'до ${task.deadlineClock}', if (task.isOverdue) 'Просрочено'].join(' · '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
+          trailing: _deleteButton(task),
           onTap: widget.onOpenTask == null
               ? null
               : () => widget.onOpenTask!(task),
@@ -471,6 +480,7 @@ class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
                                   ? 'Начало: ' + (task.startDate ?? '')
                                   : 'Дедлайн: ' +
                                         task.deadline! +
+                                        (task.deadlineClock == null ? '' : ' до ${task.deadlineClock}') +
                                         (task.isOverdue ? ' · просрочено' : ''),
                               style: TextStyle(
                                 color: task.isOverdue
@@ -486,7 +496,7 @@ class _WeeklyStatsPageState extends State<WeeklyStatsPage> {
                               ),
                           ],
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: _deleteButton(task) ?? const Icon(Icons.chevron_right_rounded),
                         onTap: widget.onOpenTask == null
                             ? null
                             : () => widget.onOpenTask!(task),

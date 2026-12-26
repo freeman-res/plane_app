@@ -14,7 +14,6 @@ import 'note_text_controller.dart';
 import '../../ui/app_theme.dart';
 
 const _accent = Color(0xFF4269EF);
-const _muted = Color(0xFF78879C);
 
 const _fonts = <(String, String)>[
   ('times', 'Times New Roman'),
@@ -778,7 +777,7 @@ class _NoteEditorState extends State<NoteEditor> {
               'bullet' => Icons.format_list_bulleted,
               'numbered' => Icons.format_list_numbered,
               _ => Icons.notes,
-            }, color: _muted),
+            }, color: Theme.of(context).colorScheme.onSurfaceVariant),
             onSelected: (value) => setState(() {
               block.type = value;
               _active = index;
@@ -842,8 +841,8 @@ class _NoteEditorState extends State<NoteEditor> {
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10),
                     borderSide: const BorderSide(
-                      color: Color(0xFF4269EF),
-                      width: 2,
+                      color: Color(0xFF395D00),
+                      width: 3,
                     ),
                   ),
                 ),
@@ -1028,16 +1027,21 @@ class _NoteEditorState extends State<NoteEditor> {
                             ),
                             decoration: const InputDecoration(
                               hintText: 'Название заметки',
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
+                              filled: true,
+                              enabledBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: Color(0xFF89998D)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderSide: BorderSide(color: Color(0xFF395D00), width: 3),
+                              ),
+                              hintStyle: TextStyle(color: Color(0xFF475149)),
                               fillColor: Colors.white,
                             ),
                           ),
                           if (!androidUI)
-                            const Text(
+                            Text(
                               'Выделите текст для форматирования. Без выделения формат применяется к следующему вводу.',
-                              style: TextStyle(color: _muted),
+                              style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
                             ),
                           const SizedBox(height: 10),
                           Card(

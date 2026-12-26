@@ -61,6 +61,15 @@ void main() {
                       endTime: '13:00',
                     ),
                     Task(
+                      id: 3,
+                      title: 'Короткая',
+                      description: '',
+                      status: 'todo',
+                      deadline: '2027-02-01',
+                      startTime: '09:00',
+                      endTime: '09:15',
+                    ),
+                    Task(
                       id: 2,
                       title: 'All day',
                       description: '',
@@ -103,6 +112,11 @@ void main() {
     expect(find.text('All day'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('timeline-task-1')));
     expect(selected, ['Long task']);
+    final short = find.byKey(const ValueKey('timeline-task-3'));
+    expect(tester.getSize(short).height, closeTo(16, .01));
+    await tester.tapAt(tester.getCenter(short) + const Offset(0, 18));
+    await tester.pumpAndSettle();
+    expect(selected.last, 'Короткая');
   });
 
   test('loads a week across a month boundary from the API', () async {

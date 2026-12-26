@@ -9,7 +9,8 @@ from backend.tasks.schemas import SortBy, Task, TaskCreate, TaskPriority, TaskSt
 
 
 _TASK_COLUMNS = (
-    "id, title, description, status, project_id, start_date, deadline, priority, urgent, moscow, deleted_at, start_time, end_time, completed_at, series_id, parent_id"
+    "id, title, description, status, project_id, start_date, deadline, priority, urgent, moscow, deleted_at, start_time, end_time, completed_at, series_id, parent_id, "
+    "(SELECT COUNT(*) FROM task_attachments a WHERE a.task_id = tasks.id) AS attachment_count"
 )
 
 
@@ -42,12 +43,12 @@ def _order_by(sort_by: SortBy | None, descending: bool | None) -> str:
         return (
             "ORDER BY CASE priority WHEN 'high' THEN 3 "
             "WHEN 'medium' THEN 2 ELSE 1 END "
-            f"{direction}, deadline IS NULL, deadline ASC, id ASC"
+            f"{direction}, deadline IS NULL, deadline ASC, COALESCE(end_time, '24:00') ASC, id ASC"
         )
     if sort_by == "deadline":
         direction = "DESC" if descending else "ASC"
         return (
-            f"ORDER BY deadline IS NULL, deadline {direction}, "
+            f"ORDER BY deadline IS NULL, deadline {direction}, COALESCE(end_time, '24:00') {direction}, "
             "CASE priority WHEN 'high' THEN 3 "
             "WHEN 'medium' THEN 2 ELSE 1 END DESC, id ASC"
         )
@@ -83,11 +84,11 @@ def list_tasks(
             )
             params.append(tag.strip().casefold())
         if overdue is not None:
-            if overdue:
-                conditions.append("deadline < ? AND status != 'done'")
-            else:
-                conditions.append("(deadline IS NULL OR deadline >= ? OR status = 'done')")
-            params.append(date.today().isoformat())
+            now = datetime.now()
+            late = ("(status != 'done' AND deadline IS NOT NULL AND "
+                    "(deadline < ? OR (deadline = ? AND end_time IS NOT NULL AND end_time <= ?)))")
+            conditions.append(late if overdue else "NOT " + late)
+            params.extend((now.date().isoformat(), now.date().isoformat(), now.strftime("%H:%M")))
         query = f"SELECT {_TASK_COLUMNS} FROM tasks"
         if conditions:
             query += " WHERE " + " AND ".join(conditions)

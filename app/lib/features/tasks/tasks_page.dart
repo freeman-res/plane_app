@@ -26,6 +26,8 @@ import 'task_calendar.dart';
 import 'task.dart';
 import 'task_create_shortcuts.dart';
 import 'task_dialog.dart';
+import 'quick_subtasks.dart';
+import 'task_files_dialog.dart';
 import 'task_checklist_dialog.dart';
 import 'weekly_stats_page.dart';
 import 'monthly_analytics_page.dart';
@@ -37,7 +39,7 @@ import 'template_dialog.dart';
 import '../schedule/occurrence_actions.dart';
 import 'timeline_period.dart';
 
-const _muted = Color(0xFF64726A);
+const _muted = Color(0xFF475149);
 const _blue = Color(0xFF395D00);
 const _line = Color(0xFFDAE0DB);
 const _navy = Color(0xFF0A100D);
@@ -67,6 +69,8 @@ class _TasksPageState extends State<TasksPage> {
   final _shellKey = GlobalKey<ScaffoldState>();
   final _search = TextEditingController();
   List<Task> _tasks = [];
+  final _expandedTasks = <int>{};
+  final _children = <int, List<Task>>{};
   Map<int, (int, int)> _progress = {};
   List<Task> _trashTasks = [];
   List<Task>? _filteredTasks;
@@ -90,7 +94,7 @@ class _TasksPageState extends State<TasksPage> {
   int _lane = 0;
   bool _filtersExpanded = false;
   int _taskRequest = 0;
-  Timer? _midnightRefresh;
+  Timer? _deadlineRefresh;
   DateTime _displayMonth = DateTime(DateTime.now().year, DateTime.now().month);
   DateTime _miniMonth = DateTime(DateTime.now().year, DateTime.now().month);
   int? _selectedDay = DateTime.now().day;
@@ -112,22 +116,29 @@ class _TasksPageState extends State<TasksPage> {
   void initState() {
     super.initState();
     _search.addListener(_onSearchChanged);
-    _scheduleMidnightRefresh();
+    _scheduleDeadlineRefresh();
     _loadTasks();
   }
 
-  void _scheduleMidnightRefresh() {
-    _midnightRefresh?.cancel();
+  void _scheduleDeadlineRefresh() {
+    _deadlineRefresh?.cancel();
     final now = DateTime.now();
     final nextDay = DateTime(
       now.year,
       now.month,
       now.day + 1,
     ).add(const Duration(seconds: 2));
-    _midnightRefresh = Timer(nextDay.difference(now), () {
+    var next = nextDay;
+    for (final task in _tasks) {
+      final due = task.timedDeadline;
+      if (due != null && !task.isDone && !task.isOverdue && due.isAfter(now) && due.isBefore(next)) {
+        next = due.add(const Duration(seconds: 1));
+      }
+    }
+    _deadlineRefresh = Timer(next.difference(now), () {
       if (!mounted) return;
       _refresh();
-      _scheduleMidnightRefresh();
+      _scheduleDeadlineRefresh();
     });
   }
 
@@ -143,7 +154,7 @@ class _TasksPageState extends State<TasksPage> {
   void dispose() {
     _search.removeListener(_onSearchChanged);
     _search.dispose();
-    _midnightRefresh?.cancel();
+    _deadlineRefresh?.cancel();
     _api.close();
     super.dispose();
   }
@@ -191,6 +202,14 @@ class _TasksPageState extends State<TasksPage> {
         setState(() {
           _projects = projects;
           _tasks = tasks;
+          _scheduleDeadlineRefresh();
+          _children.clear();
+          for (final task in tasks) {
+            if (task.parentId case final id?) {
+              (_children[id] ??= []).add(task);
+            }
+          }
+          _expandedTasks.removeWhere((id) => !_children.containsKey(id));
           _progress = descendantProgress(
             {for (final task in tasks) task.id: task.isDone},
             {
@@ -484,7 +503,7 @@ class _TasksPageState extends State<TasksPage> {
     );
     if (draft == null || !mounted) return;
     await _perform(() async {
-      await _api.createTask(
+      final created = await _api.createTask(
         draft.title,
         draft.description,
         projectId: draft.projectId,
@@ -500,6 +519,16 @@ class _TasksPageState extends State<TasksPage> {
         repeat: draft.repeat,
         parentId: parent?.id,
       );
+      if (draft.file case final file?) {
+        try {
+          await _api.uploadTaskFile(created.id, file.name, file.bytes);
+        } catch (error) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Задача создана, но файл не прикреплён. $error'),
+            action: SnackBarAction(label: 'Файлы', onPressed: () => _openFiles(created)),
+          ));
+        }
+      }
     });
   }
 
@@ -558,7 +587,7 @@ class _TasksPageState extends State<TasksPage> {
   Future<void> _editTask(Task task) async {
     final draft = await showDialog<TaskDraft>(
       context: context,
-      builder: (context) => TaskDialog(task: task, projects: _projects),
+      builder: (context) => TaskDialog(task: task, projects: _projects, onFiles: () => _openFiles(task)),
     );
     if (draft == null || !mounted) return;
     await _perform(() async {
@@ -744,6 +773,18 @@ class _TasksPageState extends State<TasksPage> {
       _scheduleMode = false;
     });
     if (drawer) Navigator.of(context).pop();
+  }
+
+  Future<void> _openFiles(Task task) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => TaskFilesDialog(
+        api: _api, task: task,
+        onChange: () {
+          if (mounted) _loadTasks();
+        },
+      ),
+    );
   }
 
   void _openChecklist(Task task) {
@@ -1744,25 +1785,37 @@ class _TasksPageState extends State<TasksPage> {
   Widget _taskCard(Task task) {
     final (done, total) = _progress[task.id] ?? (0, 0);
     final isChild = _progress.containsKey(task.parentId);
+    final expanded = _expandedTasks.contains(task.id);
+    void toggleBranch() => setState(() {
+      if (expanded) {
+        _expandedTasks.remove(task.id);
+      } else {
+        _expandedTasks.add(task.id);
+      }
+    });
+    Widget branch() => QuickSubtasks(
+      root: task,
+      children: _children,
+      projectNames: {for (final p in _projects) p.id: p.name},
+      onToggle: _saving ? null : (child) => _setStatus(child, child.isDone ? 'todo' : 'done'),
+    );
+    Widget filesChip() => ActionChip(
+      avatar: const Icon(Icons.attach_file, size: 16),
+      label: Text(task.attachmentCount > 0 ? 'Файлы · ${task.attachmentCount}' : 'Файлы'),
+      onPressed: () => _openFiles(task),
+    );
     final scheme = Theme.of(context).colorScheme;
     final project = _projects.where((item) => item.id == task.projectId);
     final started = DateTime.tryParse(task.startDate ?? '');
     final due = DateTime.tryParse(task.deadline ?? '');
     final daysLeft = task.isDone ? null : task.daysUntilDeadline();
-    final today = DateTime.now();
-    final overdue =
-        due != null &&
-        !task.isDone &&
-        DateTime(
-          due.year,
-          due.month,
-          due.day,
-        ).isBefore(DateTime(today.year, today.month, today.day));
+    final overdue = task.isOverdue;
     final dueLabel = due == null
         ? null
         : '${due.day.toString().padLeft(2, '0')}.'
               '${due.month.toString().padLeft(2, '0')}.'
-              '${due.year}';
+              '${due.year}'
+              "${task.deadlineClock != null ? ' · ${task.deadlineClock}' : ''}";
     if (androidUI) {
       Future<void> actions() async {
         final action = await showModalBottomSheet<String>(
@@ -1779,6 +1832,7 @@ class _TasksPageState extends State<TasksPage> {
               if (task.isOverdue) 'reschedule': 'Перенести срок',
               'child': 'Добавить подзадачу',
               'graph': 'Показать связи',
+              'files': 'Файлы задачи',
               'checklist': 'Чек-лист',
               'notes': 'Заметки задачи',
               if (task.seriesId != null) 'series': 'Серия',
@@ -1828,6 +1882,8 @@ class _TasksPageState extends State<TasksPage> {
             _createTask(parent: task);
           case 'graph':
             _openGraph(false, task.id);
+          case 'files':
+            _openFiles(task);
           case 'checklist':
             _openChecklist(task);
           case 'notes':
@@ -1844,10 +1900,9 @@ class _TasksPageState extends State<TasksPage> {
       final meta = [
         if (project.isNotEmpty) project.first.name,
         if (isChild) 'Подзадача',
-        if (total > 0) 'Подзадачи $done/$total',
         if (_view != _TaskView.board) _statusLabel(task.status),
       ];
-      final tile = Card(
+      final body = Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: _saving ? null : actions,
@@ -1892,6 +1947,13 @@ class _TasksPageState extends State<TasksPage> {
                                 : scheme.onSurfaceVariant,
                           ),
                         ),
+                      if (total > 0)
+                        TextButton.icon(
+                          onPressed: toggleBranch,
+                          icon: Icon(expanded ? Icons.expand_less : Icons.expand_more),
+                          label: Text('Подзадачи $done/$total'),
+                        ),
+                      if (task.attachmentCount > 0) filesChip(),
                       if (meta.isNotEmpty)
                         Text(
                           meta.join(' · '),
@@ -1915,6 +1977,7 @@ class _TasksPageState extends State<TasksPage> {
           ),
         ),
       );
+      final tile = expanded ? Column(children: [body, branch()]) : body;
       if (_view != _TaskView.list) return tile;
       return Dismissible(
         key: ValueKey(task.id),
@@ -1996,6 +2059,7 @@ class _TasksPageState extends State<TasksPage> {
                             : null,
                       ),
                     ),
+                    if (expanded) branch(),
                     if (task.description.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Text(
@@ -2013,6 +2077,7 @@ class _TasksPageState extends State<TasksPage> {
                       spacing: 6,
                       runSpacing: 7,
                       children: [
+                        if (task.attachmentCount > 0) filesChip(),
                         if (isChild || total > 0)
                           ActionChip(
                             avatar: const Icon(
@@ -2024,7 +2089,7 @@ class _TasksPageState extends State<TasksPage> {
                                   ? 'Подзадача'
                                   : 'Подзадачи · $done/$total',
                             ),
-                            onPressed: () => _openGraph(false, task.id),
+                            onPressed: total > 0 ? toggleBranch : () => _openGraph(false, task.id),
                           ),
                         if (task.seriesId != null)
                           ActionChip(
@@ -2036,7 +2101,7 @@ class _TasksPageState extends State<TasksPage> {
                           _tag(
                             Icons.warning_amber_rounded,
                             'Просрочено',
-                            const Color(0xFFCD4354),
+                            const Color(0xFFAB2339),
                             const Color(0xFFFFECEF),
                           ),
                         if (started != null)
@@ -2044,7 +2109,8 @@ class _TasksPageState extends State<TasksPage> {
                             Icons.play_arrow_rounded,
                             'С ${started.day.toString().padLeft(2, '0')}.'
                             '${started.month.toString().padLeft(2, '0')}.'
-                            '${started.year}',
+                            '${started.year}'
+                            "${task.startTime != null ? ' · ${task.startTime!.substring(0, 5)}' : ''}",
                             _muted,
                             const Color(0xFFF2F5F2),
                           ),
@@ -2058,23 +2124,16 @@ class _TasksPageState extends State<TasksPage> {
                           _tag(
                             Icons.calendar_today_outlined,
                             overdue ? 'Просрочено · $dueLabel' : dueLabel,
-                            overdue ? const Color(0xFFDA5262) : _muted,
+                            overdue ? const Color(0xFFAB2339) : _muted,
                             overdue
                                 ? const Color(0xFFFFECEF)
                                 : const Color(0xFFF2F5F2),
-                          ),
-                        if (task.startTime != null && task.endTime != null)
-                          _tag(
-                            Icons.access_time_rounded,
-                            '${task.startTime!.substring(0, 5)}–${task.endTime!.substring(0, 5)}',
-                            _blue,
-                            const Color(0xFFEFF8DC),
                           ),
                         if (daysLeft != null)
                           _tag(
                             Icons.hourglass_bottom_outlined,
                             deadlineCountdownLabel(daysLeft),
-                            daysLeft < 0 ? const Color(0xFFDA5262) : _blue,
+                            daysLeft < 0 ? const Color(0xFFAB2339) : _blue,
                             daysLeft < 0
                                 ? const Color(0xFFFFECEF)
                                 : const Color(0xFFEFF8DC),
@@ -2115,16 +2174,16 @@ class _TasksPageState extends State<TasksPage> {
                           children: [
                             Text(
                               _statusLabel(task.status),
-                              style: const TextStyle(
-                                color: _muted,
+                              style: TextStyle(
+                                color: scheme.onSurfaceVariant,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const Icon(
+                            Icon(
                               Icons.arrow_drop_down,
                               size: 18,
-                              color: _muted,
+                              color: scheme.onSurfaceVariant,
                             ),
                           ],
                         ),
@@ -2156,11 +2215,12 @@ class _TasksPageState extends State<TasksPage> {
           ),
           PopupMenuButton<String>(
             tooltip: 'Действия с задачей',
-            icon: const Icon(Icons.more_horiz_rounded, color: _muted),
+            icon: Icon(Icons.more_horiz_rounded, color: scheme.onSurfaceVariant),
             onSelected: (value) {
               if (value == 'child') _createTask(parent: task);
               if (value == 'graph') _openGraph(false, task.id);
               if (value == 'edit') _editTask(task);
+              if (value == 'files') _openFiles(task);
               if (value == 'checklist') _openChecklist(task);
               if (value == 'notes') _openTaskNotes(task);
               if (value == 'delete') _deleteTask(task);
@@ -2169,6 +2229,7 @@ class _TasksPageState extends State<TasksPage> {
               PopupMenuItem(value: 'edit', child: Text('Редактировать')),
               PopupMenuItem(value: 'child', child: Text('Добавить подзадачу')),
               PopupMenuItem(value: 'graph', child: Text('Показать связи')),
+              PopupMenuItem(value: 'files', child: Text('Файлы задачи')),
               PopupMenuItem(value: 'checklist', child: Text('Чек-лист')),
               PopupMenuItem(value: 'notes', child: Text('Заметки задачи')),
               PopupMenuItem(value: 'delete', child: Text('Удалить')),
@@ -2260,9 +2321,9 @@ class _TasksPageState extends State<TasksPage> {
                       color: accent.withValues(alpha: 0.65),
                     ),
                     const SizedBox(height: 9),
-                    const Text(
+                    Text(
                       'Здесь пока пусто',
-                      style: TextStyle(color: _muted, fontSize: 13),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 13),
                     ),
                   ],
                 ),
@@ -3077,11 +3138,11 @@ class _TasksPageState extends State<TasksPage> {
               ),
             ),
           ),
-        const Text(
+        Text(
           'РАБОЧЕЕ ПРОСТРАНСТВО  /  КОРЗИНА',
           style: TextStyle(
-            color: _muted,
-            fontSize: 10,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+            fontSize: 12,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.1,
           ),
@@ -3094,7 +3155,7 @@ class _TasksPageState extends State<TasksPage> {
         const SizedBox(height: 6),
         Text(
           '${_trashTasks.length} удалённых задач',
-          style: const TextStyle(color: _muted),
+          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         const SizedBox(height: 24),
         if (_loading) const LinearProgressIndicator(minHeight: 2),
@@ -3150,7 +3211,7 @@ class _TasksPageState extends State<TasksPage> {
                         'in_progress' => 'В работе',
                         _ => 'Сделать',
                       }}${task.deletedAt == null ? '' : '  ·  Удалено ${task.deletedAt!.substring(0, 10)}'}',
-                      style: const TextStyle(color: _muted, fontSize: 12),
+                      style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant, fontSize: 12),
                     ),
                     const SizedBox(height: 10),
                     Wrap(
@@ -3231,6 +3292,7 @@ class _TasksPageState extends State<TasksPage> {
                     tasks: _tasks,
                     projects: _projects,
                     onCreateTask: () => _createTask(),
+                    onDeleteTask: _saving ? null : _deleteTask,
                     onOpenTask: _editTask,
                     onMenu: compact
                         ? () => _shellKey.currentState?.openDrawer()

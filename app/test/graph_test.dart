@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 import 'dart:io';
 
 import 'package:worknotes/features/graph/graph_positions.dart';
@@ -114,6 +116,7 @@ void main() {
     WidgetTester tester,
     List<http.Request> writes, {
     GraphPositions? positions,
+    ValueChanged<int>? opened,
   }) async {
     final api = ApiClient(
       client: MockClient((req) async {
@@ -136,7 +139,9 @@ void main() {
               for (var i = 1; i <= 3; i++)
                 Task(id: i, title: 'Job $i', description: '', status: 'todo'),
             ],
-            onEdit: (_) async {},
+            onEdit: (task) async {
+              opened?.call(task.id);
+            },
             onOpenNote: (_) async {},
             onCreate: (_, _) async {},
             onProject: (_) {},
@@ -147,6 +152,26 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Карта: фокус, пробел и Enter работают без мыши', (tester) async {
+    final opened = <int>[];
+    await mount(tester, [], opened: opened.add);
+    final node = find.byKey(const ValueKey('graph-focus-t1'));
+    final target = Focus.of(
+      tester.element(
+        find.descendant(of: node, matching: find.byType(MouseRegion)).first,
+      ),
+    );
+    target.requestFocus();
+    await tester.pumpAndSettle();
+    expect(target.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(opened, isEmpty);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(opened, [1]);
+  });
 
   testWidgets('Android: скрытие и возврат инструментов карты', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;

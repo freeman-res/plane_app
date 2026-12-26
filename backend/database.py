@@ -79,6 +79,18 @@ def init_db() -> None:
                 titles TEXT NOT NULL
             )"""
         )
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS task_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                data BLOB NOT NULL
+            )"""
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_task_attachments_task "
+            "ON task_attachments(task_id, id)"
+        )
         today = date.today().isoformat()
         conn.execute(
             "UPDATE tasks SET start_date = CASE "

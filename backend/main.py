@@ -13,6 +13,7 @@ from backend.schedule.router import router as schedule_router
 from backend.tasks.router import router as tasks_router
 from backend.tasks.templates import router as templates_router
 from backend.tasks.checklist import router as checklist_router
+from backend.tasks.attachments import router as attachments_router
 
 
 app = FastAPI()
@@ -20,6 +21,7 @@ init_db()
 app.include_router(graph_router)
 app.include_router(tasks_router)
 app.include_router(checklist_router)
+app.include_router(attachments_router)
 app.include_router(templates_router)
 app.include_router(projects_router)
 app.include_router(notes_router)

@@ -17,6 +17,7 @@ class MainActivity : FlutterActivity() {
     private val notificationRequest = 103
     private var notificationResult: MethodChannel.Result? = null
     private var pending: MethodChannel.Result? = null
+    private var pickingTask = false
     private var saveBytes: ByteArray? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -30,10 +31,14 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "pick" -> {
                         pending = result
+                        pickingTask = call.argument<Boolean>("task") == true
                         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "*/*"
-                            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "audio/*"))
+                            // Some Android providers return application/octet-stream for Markdown.
+                            if (!pickingTask) {
+                                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("image/*", "audio/*"))
+                            }
                         }
                         startActivityForResult(intent, pickRequest)
                     }
@@ -119,9 +124,27 @@ class MainActivity : FlutterActivity() {
                     val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     if (column >= 0 && cursor.moveToFirst()) name = cursor.getString(column)
                 }
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: throw IllegalStateException("Cannot read selected file")
-                callback.success(mapOf("name" to name, "bytes" to bytes))
+                val limited = pickingTask
+                Thread {
+                    try {
+                        val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                            val out = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(65536)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (limited && out.size() + count > 20 * 1024 * 1024) {
+                                    throw IllegalArgumentException("Файл больше 20 МБ")
+                                }
+                                out.write(buffer, 0, count)
+                            }
+                            out.toByteArray()
+                        } ?: throw IllegalStateException("Не удалось прочитать файл")
+                        runOnUiThread { callback.success(mapOf("name" to name, "bytes" to bytes)) }
+                    } catch (error: Exception) {
+                        runOnUiThread { callback.error("FILE", error.message, null) }
+                    }
+                }.start()
             } else {
                 contentResolver.openOutputStream(uri)?.use { it.write(saveBytes ?: ByteArray(0)) }
                     ?: throw IllegalStateException("Cannot save attachment")
